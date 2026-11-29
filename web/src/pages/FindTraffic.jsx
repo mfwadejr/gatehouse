@@ -3,6 +3,7 @@ import { get, post, useData } from '../api.js';
 import { hashQuery } from '../hashtab.js';
 import { Button, Card, Empty, Field, Input, Note, Pill, Segmented, Select, useAction, useToast, fmt } from '../ui.jsx';
 import { fmtBytes } from '../charts.jsx';
+import { SuggestInput } from '../suggest.jsx';
 
 // Find traffic: say who and where to, and see what became of the connections between them. It reads
 // the firewall log and the connection tracker, so each row says which rule decided and whether the
@@ -36,7 +37,7 @@ function Rows({ items, onEnd }) {
             <td className="small mono">{fmt.time(r.ts)}</td>
             <td className="small">{r.who && r.who !== r.src ? <>{r.who}<div className="muted mono">{r.src}</div></> : <span className="mono">{r.src}</span>}</td>
             <td className="small">{r.dst_name ? <>{r.dst_name}<div className="muted mono">{r.dst}</div></> : <span className="mono">{r.dst}</span>}</td>
-            <td className="small">{r.service || `${(r.proto || '').toUpperCase()} ${r.port || ''}`}</td>
+            <td className="small">{r.service || `${(r.proto || '').toUpperCase()} ${r.port || ''}`}{r.hint && <div className="muted" title={r.hint}>Possible DNS-over-HTTPS</div>}</td>
             <td className="small">{r.rule_name || <span className="muted">{r.why || '–'}</span>}</td>
             <td><Pill tone={tone}>{label}</Pill>{r.before_change && <div className="small muted">Open before your change</div>}</td>
             <td className="num small">{bytes(r.bytes_out)}</td>
@@ -93,6 +94,11 @@ export default function FindTraffic() {
   const [view, setView] = useState('find');
   const [run, busy] = useAction();
   const seen = useRef(new Set());
+  const { data: pick } = useData('/api/fw/pickers');
+  const nets = (pick?.networks || []).map((n) => ({ group: 'Networks', label: n.name, note: 'network', value: n.name }));
+  const devs = (pick?.devices || []).map((d) => ({ group: 'Devices', label: d.name || d.ip || d.mac, note: d.ip || '', value: d.ip || d.name || d.mac }));
+  const fromItems = [...nets, ...devs];
+  const toItems = [{ group: 'Networks', label: 'Internet', note: 'anywhere outside', value: 'Internet' }, ...nets, ...devs];
   const q = useCallback((extra) => {
     const p = new URLSearchParams({ src, dst, port, result, ...extra });
     return `/api/diag/find?${p}`;
@@ -134,15 +140,15 @@ export default function FindTraffic() {
   useEffect(() => { if (hashQuery('src') || hashQuery('dst')) search(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const keepWatching = () => { setMark(Math.floor(Date.now() / 1000) - Math.max(0, 0)); setStopped(false); };
-  const hint = 'A device name, an address, a network such as Guests, or a range such as 192.168.20.0/24. Leave empty for anything.';
+  const hint = 'Start typing a device name or choose from the list, or type an address, a network such as Guests, or a range such as 192.168.20.0/24. Leave empty for anything.';
 
   return (
     <div className="stack">
       <Card title="Find traffic" desc="See what became of the connections between two places: whether they were allowed, which rule decided, and whether the other side answered.">
         <div className="stack">
           <div className="formgrid">
-            <Field label="From" hint={hint}><Input value={src} onChange={setSrc} placeholder="Laptop, 192.168.1.20, Guests" /></Field>
-            <Field label="To" hint="An address, a website name, a network, or leave empty. Add a port after a colon, for example 8.8.8.8:53."><Input value={dst} onChange={setDst} placeholder="8.8.8.8, netflix.com, Internet" /></Field>
+            <Field label="From" hint={hint}><SuggestInput value={src} onChange={setSrc} items={fromItems} placeholder="Laptop, 192.168.1.20, Guests" /></Field>
+            <Field label="To" hint="An address, a website name, a network, or leave empty. Add a port after a colon, for example 8.8.8.8:53."><SuggestInput value={dst} onChange={setDst} items={toItems} placeholder="8.8.8.8, netflix.com, Internet" /></Field>
             <Field label="Port (optional)"><Input value={port} onChange={setPort} inputMode="numeric" placeholder="443" /></Field>
           </div>
           <div className="inline" style={{ flexWrap: 'wrap', gap: 'var(--space-4)' }}>

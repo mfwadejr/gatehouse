@@ -56,7 +56,7 @@ The card shows the model, **Battery charge**, **Time left on battery**, **Load**
 ## Find traffic
 Say where a connection came from and where it went, and see what became of it: whether it was allowed or blocked, which rule decided, and whether the other side answered. It is the page to open when you have just made a rule and want to know if it works.
 
-Fill in **From** and **To** (either can stay empty). A box takes a device name, an address, a network name such as Guests, or a range such as 192.168.20.0/24. **To** also takes a website name, or a port after a colon, such as 8.8.8.8:53. **Port (optional)** narrows it to one port. Choose **When**: 15 minutes, an hour, 24 hours or **Live**. Choose **Result**: anything, allowed, blocked or no reply. Then press **Find traffic**.
+Fill in **From** and **To** (either can stay empty). Click a box and a list of your networks and devices appears; keep typing to narrow it, and pick one with the mouse or with the arrow keys and Enter. Picking a device fills in its address. A box also takes a device name, an address, a network name such as Guests, or a range such as 192.168.20.0/24. **To** also takes a website name, or a port after a colon, such as 8.8.8.8:53. **Port (optional)** narrows it to one port. Choose **When**: 15 minutes, an hour, 24 hours or **Live**. Choose **Result**: anything, allowed, blocked or no reply. Then press **Find traffic**.
 
 A plain sentence on top says what was found, and there is one row for each connection: when it started, from, to, service, the rule that decided it, the result in words, the bytes sent and received, and how long it lasted. The results are **Completed**, **Still open**, **No reply** (it was let through but the other side never answered, so look at the far end and not at the firewall), **Reset** and **Blocked**.
 
@@ -105,3 +105,5 @@ The internet feels slow. Open **Tools**, press **Test my internet**, and read wh
 
 ## If something goes wrong
 If a service shows **Failing**, read its reason and its log. The reason is the last line it printed that looked like an error. If the page shows nothing, you may not be signed in as an administrator. If the terminal will not open, check that it is switched on and that two are not already open. If it stops responding, **Close the terminal** and open a new one.
+
+A connection to a well-known public encrypted-DNS address on port 443, such as 8.8.8.8, carries the note **Possible DNS-over-HTTPS**. Forced DNS cannot redirect that kind of lookup, because it looks like ordinary web traffic. The note says whether the **Also block well-known encrypted-DNS websites** switch (DNS, Servers) is stopping it. It may also be only a check that the internet works, so the note says possible.

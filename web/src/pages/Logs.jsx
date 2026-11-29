@@ -332,6 +332,7 @@ export default function Logs({ me }) {
                         <tr className="logdetail">
                           <td colSpan={cols.length + 1}>
                             <div className="stack">
+                              {r.hint && <div><b>Note:</b> {r.hint}</div>}
                               {r.why && <div><b>Why:</b> {r.why}{conn && r.rule && <> <button className="link" onClick={() => pick('rule', r.rule)}>Same rule</button></>}</div>}
                               {conn && r.src && <div className="small"><a className="link" href={`#/diagnostics/find?src=${encodeURIComponent(r.src)}&dst=${encodeURIComponent(r.dst || '')}&port=${r.port || ''}&when=60`}>Trace this</a> <span className="muted">to see what became of every connection like it, or watch it live.</span></div>}
                               {conn && <div className="small">{r.dst_name && <>Host <span className="mono">{r.dst_name}</span> · </>}Address <span className="mono">{r.dst}</span>{r.port ? <> · port <button className="link" title="Show only this port" onClick={() => pick('port', r.port)}>{r.port}</button></> : null}{r.country && <> · <button className="link" onClick={() => pick('country', r.country)}>{regionName(r.country)}</button></>}</div>}

@@ -962,3 +962,9 @@ button.tag:hover { color: var(--color-text-primary); border-color: var(--color-b
 .nettable td, .nettable th { white-space: nowrap; }
 .nettable .rowclick { cursor: pointer; }
 .nettable .rowclick:hover td { background: var(--color-bg-inset); }
+
+/* Suggestions under a text box (Find traffic) */
+.suggest { position: relative; }
+.suggestlist { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: var(--space-1) 0 0; padding: 0; list-style: none; max-height: 18rem; overflow: auto; background: var(--color-bg-surface); border: var(--border-width-thin) solid var(--color-border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-popover); }
+.suggestlist li { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); cursor: pointer; color: var(--color-text-primary); }
+.suggestlist li.on { background: var(--color-matrix-limited); }

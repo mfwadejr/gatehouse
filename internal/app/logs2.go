@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"nopewarden/internal/appid"
 	"os"
 	"sort"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"nopewarden/internal/api"
+	"nopewarden/internal/fw"
 )
 
 // Filters, summaries, export and retention for the connection log.
@@ -297,6 +299,7 @@ func (a *App) searchFWf(f fwFilter) []LogItem {
 		if fz != "" || tz != "" {
 			it.Detail = fz + " to " + tz
 		}
+		it.Hint = a.dohHint(it)
 		out = append(out, it)
 		if len(out) >= limit {
 			break
@@ -771,4 +774,37 @@ func (a *App) computeDomains(rng string) []domainRow {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Bytes > out[j].Bytes })
 	return out
+}
+
+var dohAddrs = func() map[string]bool {
+	m := map[string]bool{}
+	for _, l := range [][]string{fw.DoHServers4, fw.DoHServers6} {
+		for _, v := range l {
+			if ad, err := netip.ParseAddr(v); err == nil {
+				m[ad.Unmap().String()] = true
+			}
+		}
+	}
+	return m
+}()
+
+// dohHint says when a web connection goes to a well-known public DNS-over-HTTPS address. Such a
+// connection is ordinary HTTPS to the firewall, so Forced DNS cannot redirect it; the address list is
+// the only way to tell. It may also be a plain reachability check to the same address, so the note says
+// "possible" and never calls it a lookup for certain.
+func (a *App) dohHint(it LogItem) string {
+	if it.Port != 443 || it.Dst == "" {
+		return ""
+	}
+	ad, err := netip.ParseAddr(it.Dst)
+	if err != nil || !dohAddrs[ad.Unmap().String()] {
+		return ""
+	}
+	if it.Verdict == "blocked" {
+		return "Possible DNS-over-HTTPS: this is a well-known public encrypted-DNS address, and the encrypted-DNS block stopped it."
+	}
+	if a.Config.Setting("fw.block_doh", "0") == "1" {
+		return "Possible DNS-over-HTTPS: this is a well-known public encrypted-DNS address. It was allowed, so this device or network is left out of Forced DNS."
+	}
+	return "Possible DNS-over-HTTPS: this is a well-known public encrypted-DNS address, so the device may be sending lookups around Forced DNS. Turn on Also block well-known encrypted-DNS websites under DNS, Servers to stop it. It may also be only a check that the internet works."
 }

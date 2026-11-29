@@ -1,6 +1,14 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.86',
+    title: 'Find traffic suggests devices and networks, and flags possible DNS-over-HTTPS',
+    items: [
+      'Diagnostics, Find traffic: the From and To boxes now offer a list of your networks and devices (and Internet for To) when you click them, narrow as you type, and take the arrow keys and Enter. Choosing a device fills in its address. Typing by hand still works.',
+      'Find traffic and Logs: a web connection to a well-known public encrypted-DNS address (8.8.8.8, 1.1.1.1 and the rest of the list) is marked Possible DNS-over-HTTPS. The note says whether the encrypted-DNS block stopped it, whether it got through because the device is left out of Forced DNS, or what to switch on. It can be only an internet check, so it says possible.',
+    ],
+  },
+  {
     version: '0.9.4.85',
     title: 'Each network counts only its own traffic',
     items: [

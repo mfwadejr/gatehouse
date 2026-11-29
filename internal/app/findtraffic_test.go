@@ -3,6 +3,7 @@ package app
 import (
 	"net"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -194,5 +195,41 @@ func TestRecentLookups(t *testing.T) {
 	}
 	if !sawBlocked {
 		t.Fatal("the blocked lookup says which list blocked it")
+	}
+}
+
+// A web connection to a well-known public DNS-over-HTTPS address is labelled, and the note says what to
+// do or why it got through; other connections get no note.
+func TestFindTrafficLabelsPossibleDoH(t *testing.T) {
+	a, _ := newSpeedApp(t)
+	now := time.Now().Unix()
+	a.storeFW([]netd.FWEvent{
+		{TS: now - 30, Verdict: "allow", Tag: "rule:Home:Internet:Web", In: "br0", Out: "eth0", Src: "192.168.3.101", Dst: "8.8.8.8", Proto: "tcp", SPort: 40000, DPort: 443},
+		{TS: now - 20, Verdict: "allow", Tag: "rule:Home:Internet:Web", In: "br0", Out: "eth0", Src: "192.168.3.101", Dst: "142.250.80.46", Proto: "tcp", SPort: 40001, DPort: 443},
+		{TS: now - 10, Verdict: "allow", Tag: "rule:Home:Internet:Web", In: "br0", Out: "eth0", Src: "192.168.3.101", Dst: "8.8.8.8", Proto: "tcp", SPort: 40002, DPort: 80},
+		{TS: now - 5, Verdict: "drop", Tag: "rule:dns:doh", In: "br0", Out: "eth0", Src: "192.168.3.101", Dst: "1.1.1.1", Proto: "tcp", SPort: 40003, DPort: 443},
+	})
+	hint := func(dst string, port int) string {
+		got, _ := findRes(t, a, "dst="+dst+"&port="+strconv.Itoa(port))
+		if len(got) == 0 {
+			t.Fatalf("no rows for %s", dst)
+		}
+		return got[0].Hint
+	}
+	if h := hint("8.8.8.8", 443); !strings.Contains(h, "Possible DNS-over-HTTPS") || !strings.Contains(h, "Also block well-known encrypted-DNS websites") {
+		t.Fatalf("allowed, block off: %q", h)
+	}
+	if h := hint("142.250.80.46", 443); h != "" {
+		t.Fatalf("an ordinary site is not labelled: %q", h)
+	}
+	if h := hint("8.8.8.8", 80); h != "" {
+		t.Fatalf("only port 443 is labelled: %q", h)
+	}
+	if h := hint("1.1.1.1", 443); !strings.Contains(h, "stopped it") {
+		t.Fatalf("blocked: %q", h)
+	}
+	a.Config.SetSetting("fw.block_doh", "1")
+	if h := hint("8.8.8.8", 443); !strings.Contains(h, "left out of Forced DNS") {
+		t.Fatalf("allowed, block on: %q", h)
 	}
 }

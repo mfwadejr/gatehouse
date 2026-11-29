@@ -31,6 +31,7 @@ type LogItem struct {
 	What    string `json:"what"`
 	Detail  string `json:"detail"`
 	Why     string `json:"why"`
+	Hint    string `json:"hint,omitempty"` // a note about the connection itself, such as a possible DNS-over-HTTPS lookup
 
 	// The parts of a connection, so any of them can be clicked to filter by it or to make a rule.
 	Src       string `json:"src,omitempty"`
