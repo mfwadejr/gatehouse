@@ -1,7 +1,7 @@
 import { useHashTab } from '../hashtab.js';
 import React, { useEffect, useState } from 'react';
 import { get, post, put, useData } from '../api.js';
-import { Button, Card, Empty, Field, Input, Limited, Note, NumberInput, Page, Pill, Segmented, Select, Switch, Tabs, TimeField, ToggleRow, useAction, fmt } from '../ui.jsx';
+import { Bar, Button, Card, Empty, Field, Input, Limited, Note, NumberInput, Page, Pill, Segmented, Select, Switch, Tabs, TimeField, ToggleRow, useAction, fmt } from '../ui.jsx';
 import { Hit } from './AdminActivity.jsx';
 import { fmtBytes } from '../charts.jsx';
 import NetTools from './NetTools.jsx';
@@ -247,7 +247,12 @@ function DiskHealth() {
                   <div className="meta">{d.kind}{d.bytes ? `, ${size(d.bytes)}` : ''}, /dev/{d.name}. {d.reason}</div>
                   {d.trend?.map((t) => <div key={t} className="meta"><strong>{t}.</strong></div>)}
                   {d.log_errors?.length > 0 && <div className="meta"><strong>The system log shows disk errors in the last day.</strong></div>}
-                  {d.testing && <div className="meta"><strong>A self-test is running, about {d.remaining}% left.</strong> The drive keeps working normally.</div>}
+                  {d.testing && (
+                    <div className="meta">
+                      <strong>A self-test is running: {Math.max(0, Math.min(100, 100 - (d.remaining || 0)))}% complete.</strong> The drive keeps working normally.
+                      <Bar pct={Math.max(0, Math.min(100, 100 - (d.remaining || 0)))} />
+                    </div>
+                  )}
                   {d.test && !d.testing && <div className="meta">{d.test.running ? `A ${d.test.kind.toLowerCase()} self-test is running.` : `Last self-test (${d.test.kind.toLowerCase()}): ${d.test.result.toLowerCase()}.`}</div>}
                 </div>
                 <div className="actions">

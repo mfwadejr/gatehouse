@@ -150,7 +150,7 @@ func TestLastSelfTestHasARealDateWhenKnown(t *testing.T) {
 	drive := func(hours int) netd.Drive {
 		return netd.Drive{Name: "sda", Model: "WDC", Kind: "Hard disk", Word: "Healthy", Wear: -1,
 			Test:  &netd.SelfTest{Kind: "Short", Result: "Passed", Hours: hours, RunHours: 470},
-			Lines: []netd.DiskLine{{Label: "Last self-test", Value: "Short: Passed, 19 days of running time ago"}}}
+			Lines: []netd.DiskLine{{Label: "Last self-test", Value: "Short: Passed, 19 days of power-on time ago"}}}
 	}
 	set := func(d netd.Drive) {
 		fn.mu.Lock()
@@ -167,13 +167,13 @@ func TestLastSelfTestHasARealDateWhenKnown(t *testing.T) {
 	}
 	set(drive(59))
 	a.diskWatch(now)
-	if got := line(); !strings.Contains(got, "of running time ago") {
+	if got := line(); !strings.Contains(got, "of power-on time ago") {
 		t.Fatalf("first reading: a test that was already there has no date: %q", got)
 	}
 	set(drive(521)) // a new test appears while NopeWarden is watching
 	a.diskWatch(now.Add(15 * time.Minute))
 	got := line()
-	if strings.Contains(got, "running time") || !strings.Contains(got, "ago") {
+	if strings.Contains(got, "power-on time") || !strings.Contains(got, "ago") {
 		t.Fatalf("a test seen finishing is dated by the calendar: %q", got)
 	}
 }

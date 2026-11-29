@@ -199,7 +199,7 @@ func TestDiskSelfTestChecksTheDriveFirst(t *testing.T) {
 		return "Can't start self-test without aborting current test (90% remaining),\nadd '-t force' option to override, or run 'smartctl -X' to abort test.", errors.New("exit status 4")
 	}
 	err := s.DiskSelfTest("sda", "short")
-	if err == nil || !strings.Contains(err.Error(), "already running") || !strings.Contains(err.Error(), "90%") || len(started) != 0 {
+	if err == nil || !strings.Contains(err.Error(), "already running") || !strings.Contains(err.Error(), "10% complete") || len(started) != 0 {
 		t.Fatalf("a busy drive: %v, sent %v", err, started)
 	}
 	running = false

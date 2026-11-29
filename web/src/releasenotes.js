@@ -1,6 +1,14 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.84',
+    title: 'Drive self-test reads properly',
+    items: [
+      'Drive health: a running self-test shows a bar that fills from 0 to 100 % complete, instead of counting down what is left. The refusal to start a second test says the same way.',
+      'Drive health: the last self-test no longer says "0 hours of running time ago". A test from the last hour reads within the last hour the drive was on, and older ones read N hours of power-on time ago, because a drive only counts the hours it is switched on.',
+    ],
+  },
+  {
     version: '0.9.4.83',
     title: 'Fan states and a fan test, the blocking check fixed, and a tidier Networks page',
     items: [

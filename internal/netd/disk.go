@@ -270,7 +270,7 @@ func judge(d *Drive, j smartJSON, hdd bool) {
 	d.Test = lastSelfTest(j)
 	d.Testing, d.Remaining = selfTestRunning(j)
 	if d.Testing {
-		line("Self-test", fmt.Sprintf("Running now, about %d%% left", d.Remaining))
+		line("Self-test", fmt.Sprintf("Running now, %d%% complete", 100-d.Remaining))
 	}
 	if d.Test != nil {
 		when := ""
@@ -280,7 +280,11 @@ func judge(d *Drive, j smartJSON, hdd bool) {
 		} else {
 			if d.Test.Hours > 0 && hours >= d.Test.Hours {
 				d.Test.RunHours = hours - d.Test.Hours
-				when = ", " + fmtHours(d.Test.RunHours) + " of running time ago"
+				if d.Test.RunHours == 0 {
+					when = ", within the last hour the drive was on"
+				} else {
+					when = ", " + fmtHours(d.Test.RunHours) + " of power-on time ago"
+				}
 			}
 			line("Last self-test", d.Test.Kind+": "+d.Test.Result+when)
 		}
@@ -558,7 +562,7 @@ func (s *Service) DiskSelfTest(name, kind string) error {
 		var j smartJSON
 		if json.Unmarshal([]byte(cur), &j) == nil {
 			if on, left := selfTestRunning(j); on {
-				return fmt.Errorf("a self-test is already running on this drive, about %d%% left. Wait for it to finish, then try again", left)
+				return fmt.Errorf("a self-test is already running on this drive, %d%% complete. Wait for it to finish, then try again", 100-left)
 			}
 		}
 	}
