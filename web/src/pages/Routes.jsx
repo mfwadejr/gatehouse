@@ -63,7 +63,7 @@ function RouteForm({ initial, targets, onClose, onSaved }) {
                   <span className="name">{i + 1}. {n}</span>
                   <Button small aria-label={`Move ${n} up`} disabled={i === 0} onClick={() => moveLink(i, -1)}>↑</Button>
                   <Button small aria-label={`Move ${n} down`} disabled={i === order.length - 1} onClick={() => moveLink(i, 1)}>↓</Button>
-                  <Button small onClick={() => toggleLink(n)}>Remove</Button>
+                  <Button small kind="danger" onClick={() => toggleLink(n)}>Remove</Button>
                 </div>
               ))}
               {wans.filter((w) => !order.includes(w.target)).map((w) => (

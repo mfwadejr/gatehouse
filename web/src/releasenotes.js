@@ -1,6 +1,26 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.88',
+    title: 'Move many devices at once, and export the device list',
+    items: [
+      'Devices & access: every row has a tick box, the heading box ticks the page, and Select all matching takes every page the filters show. A bar then offers Move to a network, Remove override and Export selected.',
+      'Move to a network checks first and changes nothing: how many will change, which are left alone, which are already there, and a before and after for each device. Devices that already have an override are left where you put them unless you choose Move them too. Everything is saved in one go and the rules are put in place once; if that fails, nothing is changed. A reserved address stays on its old network and the check says so.',
+      'Undo this puts a move back for 30 minutes, leaving any device you changed again since. Download report saves what happened, and each bulk change is written to the Logs.',
+      'New device approval has Select all, Allow selected, Block selected and Place selected on a network.',
+      'There is an Override column and an override filter on the device list.',
+      'Export devices saves Excel (a sheet for every device plus one per network), CSV, PDF or JSON, for all networks, chosen networks, the ticked devices or what the filters show, with the columns you choose or a preset. This is the all-networks export that is missing from many other routers.',
+    ],
+  },
+  {
+    version: '0.9.4.87',
+    title: 'Every delete and remove button is red',
+    items: [
+      'Buttons that delete, remove or erase something are now red everywhere: Profiles, Backups, Copies off this machine, Threats (Remove all), Countries (Clear the list), DNS (Clear saved answers), the guest sign-in logo, the front panel buttons, Routes, Device mode, the network override, and Erase and install. Buttons that only throw away unsaved edits or clear a view (Discard, Clear filters, Cancel) stay plain.',
+      'The build now fails if a button labelled Delete, Remove or Erase is not red, so a new one cannot be missed.',
+    ],
+  },
+  {
     version: '0.9.4.86',
     title: 'Find traffic suggests devices and networks, and flags possible DNS-over-HTTPS',
     items: [

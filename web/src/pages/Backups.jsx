@@ -203,7 +203,7 @@ export default function Backups({ me }) {
                   <Button small kind="danger" onClick={() => setRestore(b)}>Restore…</Button>
                   <Button small onClick={() => (b.protected ? run(() => saveFile('POST', `/api/backups/${b.name}/plain`, {}, b.name)) : setPlain(b))}>Download</Button>
                   {!b.protected && <Button small onClick={() => setPdl(b)}>Download with password</Button>}
-                  <Button small icon="trash" onClick={() => delayedDelete('The backup', () => del(`/api/backups/${b.name}`), reload)}>Delete</Button>
+                  <Button small kind="danger" icon="trash" onClick={() => delayedDelete('The backup', () => del(`/api/backups/${b.name}`), reload)}>Delete</Button>
                 </div>
               </div>
             )} />}

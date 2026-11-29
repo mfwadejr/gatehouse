@@ -53,6 +53,13 @@ func TestDemoConsole(t *testing.T) {
 		c.app.Config.Exec(`DELETE FROM wan_links`)
 	} else {
 		seedDemo(t, c, scene)
+		if os.Getenv("NW_VLANS") != "" { // VLAN networks, and two devices placed by hand, so the bulk move has something to show
+			addVLAN(t, c.app, "eth1.20", "Cameras", 20, "eth1", true)
+			addVLAN(t, c.app, "eth1.30", "Streaming", 30, "eth1", true)
+			addVLAN(t, c.app, "eth1.40", "Waiting", 40, "eth1", true)
+			c.app.Config.Exec(`UPDATE devices SET override_iface='eth1.20' WHERE mac='aa:bb:cc:00:00:05'`)
+			c.app.Config.Exec(`UPDATE devices SET override_iface='eth1.30' WHERE mac='aa:bb:cc:00:00:01'`)
+		}
 	}
 	if os.Getenv("NW_BALANCE") != "" { // both connections share the load, half each
 		_, wm, _ := c.call("GET", "/api/net/wans", nil)

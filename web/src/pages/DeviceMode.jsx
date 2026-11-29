@@ -171,7 +171,7 @@ function Walk({ data, start, onClose, onApplied }) {
           <div className="stack">
             <strong>3. A management port (recommended, optional)</strong>
             <p className="small muted">A spare port that is never part of the bridge, so you can always reach this box from it. You can skip it.</p>
-            {oob ? <Note tone="good" title="Management port">{pn(oob)} <Button small onClick={() => setOob('')}>Remove</Button></Note> : (
+            {oob ? <Note tone="good" title="Management port">{pn(oob)} <Button small kind="danger" onClick={() => setOob('')}>Remove</Button></Note> : (
               <div className="inline"><Button small onClick={() => setTarget('oob')}>{target === 'oob' ? 'Listening… plug it in now' : 'Plug in a management port'}</Button></div>
             )}
           </div>

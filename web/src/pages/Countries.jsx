@@ -69,7 +69,7 @@ export default function Countries({ reload }) {
       {p.dir !== 'out' && <p className="small muted">Coming in also covers the ports you opened on purpose (port forwards and VPN servers), so people in a blocked country cannot reach them.</p>}
       <div className="inline" style={{ margin: 'var(--space-2) 0' }}>
         {home && <Button small onClick={preset}>Only allow {countryName(home)}</Button>}
-        {p.countries.length > 0 && <Button small onClick={() => set({ countries: [] })}>Clear the list</Button>}
+        {p.countries.length > 0 && <Button small kind="danger" onClick={() => set({ countries: [] })}>Clear the list</Button>}
         <span className="small muted">{p.countries.length} chosen{over ? ` (up to ${max}; allow-only is better for longer lists)` : ''}</span>
       </div>
       {p.countries.length > 0 && (

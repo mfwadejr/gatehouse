@@ -168,7 +168,7 @@ function Dest({ d, saved, st, set, remove, test, busy, run, reload }) {
         <div className="actions">
           <Button small disabled={busy} onClick={() => test(d)}>{d.cloud ? 'Save' : 'Save and test'}</Button>
           {d.cloud && saved && d.cloud.signed_in && <Button small disabled={busy} onClick={() => test(d, true)}>Test</Button>}
-          <Button small icon="trash" onClick={remove}>Remove</Button>
+          <Button small kind="danger" icon="trash" onClick={remove}>Remove</Button>
         </div>
       </div>
     </div>

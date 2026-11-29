@@ -77,6 +77,7 @@ type App struct {
 	pairHooks   pairHooks
 	NDPI        *ndpi.Table
 	ov          ovState
+	bulk        bulkState
 	ndpiOnce    sync.Once
 	haApplyMu   sync.Mutex
 	Cfg         Config

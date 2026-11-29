@@ -9,6 +9,7 @@ import DeviceMap from './DeviceMap.jsx';
 import { Chart } from '../charts.jsx';
 import VirtualOverride from './VirtualOverride.jsx';
 import Approval from './Approval.jsx';
+import { BulkDialog, ExportDialog, UndoStrip } from '../BulkTools.jsx';
 import { OpenPortModal } from './Forwards.jsx';
 import Profiles, { pauseChoices, whenText } from './Profiles.jsx';
 import { WhyBody } from './Why.jsx';
@@ -37,6 +38,7 @@ const bits = (n) => {
 const COLUMNS = [
   { id: 'vendor', label: 'Maker', show: (d) => d.vendor || '–' },
   { id: 'network', label: 'Network', show: (d) => d.network || '–' },
+  { id: 'override', label: 'Override', show: (d) => d.override_network ? <Pill>{d.override_network}</Pill> : <span className="muted">–</span> },
   { id: 'conn', label: 'Connection', show: (d) => <Conn d={d} /> },
   { id: 'ip', label: 'Address', show: (d) => <span className="mono">{d.ip || '–'}</span> },
   { id: 'activity', label: 'Activity', show: (d) => d.online && (d.down_bps || d.up_bps) ? <span className="small">↓ {bits(d.down_bps)} · ↑ {bits(d.up_bps)}</span> : <span className="muted small">idle</span> },
@@ -155,7 +157,10 @@ function Details({ d, groups, sets, onClose, onSaved, onManage }) {
   );
 }
 
+const shown0 = (rows, page, per) => rows.slice(page * per, page * per + per);
+
 function Filters({ rows, f, setF, tags }) {
+  const overs = [...new Set(rows.map((d) => d.override_network).filter(Boolean))].sort();
   const profiles = [...new Set(rows.map((d) => d.group || 'Default'))].sort();
   const count = (fn) => rows.filter(fn).length;
   const networks = [...new Set(rows.map((d) => d.network).filter(Boolean))].sort();
@@ -172,7 +177,8 @@ function Filters({ rows, f, setF, tags }) {
       {(profiles.length > 1 || f.profile) && <div style={{ width: '11rem' }}><Select value={f.profile} onChange={set('profile')} aria-label="Profile" options={[{ value: '', label: 'All profiles' }, ...profiles.map((n) => ({ value: n, label: n }))]} /></div>}
       {groups.length > 0 && <div style={{ width: '11rem' }}><Select value={f.group} onChange={set('group')} aria-label="Group" options={[{ value: '', label: 'All groups' }, ...groups.map((g) => ({ value: g, label: g }))]} /></div>}
       {(tags.length > 0 || f.tag) && <div style={{ width: '11rem' }}><Select value={f.tag} onChange={set('tag')} aria-label="Tag" options={[{ value: '', label: 'Any tag' }, ...tags.map((t) => ({ value: t, label: t }))]} /></div>}
-      {(f.state || f.conn || f.network || f.group || f.profile || f.tag) && <Button small onClick={() => setF({ state: '', conn: '', network: '', group: '', profile: '', tag: '' })}>Clear filters</Button>}
+      {overs.length > 0 && <div style={{ width: '12rem' }}><Select value={f.override} onChange={set('override')} aria-label="Override" options={[{ value: '', label: 'Any override' }, { value: '__has', label: `Has an override ${count((d) => d.override_network)}` }, { value: '__none', label: `No override ${count((d) => d.source !== 'vpn' && !d.override_network)}` }, ...overs.map((n) => ({ value: n, label: `Overridden to ${n}` }))]} /></div>}
+      {(f.state || f.conn || f.network || f.group || f.profile || f.tag || f.override) && <Button small onClick={() => setF({ state: '', conn: '', network: '', group: '', profile: '', tag: '', override: '' })}>Clear filters</Button>}
     </div>
   );
 }
@@ -188,7 +194,7 @@ export default function Devices({ me }) {
   const takeFind = () => { try { const v = sessionStorage.getItem('gh.find.device'); sessionStorage.removeItem('gh.find.device'); return v || ''; } catch { return ''; } };
   const [q, setQ] = useState(takeFind);
   useEffect(() => { const on = () => { const v = takeFind(); if (v) setQ(v); }; window.addEventListener('gh-find-device', on); return () => window.removeEventListener('gh-find-device', on); }, []);
-  const [f, setF] = useState(() => ({ state: '', conn: '', network: '', group: '', profile: hashQuery('profile'), tag: hashQuery('tag') }));
+  const [f, setF] = useState(() => ({ state: '', conn: '', network: '', group: '', profile: hashQuery('profile'), tag: hashQuery('tag'), override: '' }));
   const sets = useSets();
   const devTags = [...new Set(Object.entries(sets.tags).filter(([k]) => k.startsWith('device:')).flatMap(([, v]) => v))].sort();
   const [open, setOpen] = useState(null);
@@ -197,6 +203,11 @@ export default function Devices({ me }) {
   const [rowsPer, setRowsPer] = useState(null);
   const [page, setPage] = useState(0);
   const [pick, setPick] = useState(false);
+  const [sel, setSel] = useState(() => new Set());
+  const [bulk, setBulk] = useState(null);
+  const [exporting, setExporting] = useState(false);
+  const [undoTick, setUndoTick] = useState(0);
+  const { data: appr } = useData('/api/approval');
   const [view, setView] = useState('list');
   const [tab, setTab] = useHashTab('devices', ['devices', 'profiles'], 'devices');
 
@@ -247,18 +258,28 @@ export default function Devices({ me }) {
       if (f.network && d.network !== f.network) return false;
       if (f.group && !d.groups?.includes(f.group)) return false;
       if (f.profile && (d.group || 'Default') !== f.profile) return false;
+      if (f.override === '__has' && !d.override_network) return false;
+      if (f.override === '__none' && (d.override_network || d.source === 'vpn')) return false;
+      if (f.override && !f.override.startsWith('__') && d.override_network !== f.override) return false;
       if (f.tag && !sets.tagsOf('device', d.mac || '').includes(f.tag)) return false;
       return !s || [d.name, d.hostname, d.vendor, d.mac, d.ip, d.network, ...sets.tagsOf('device', d.mac || '')].some((x) => (x || '').toLowerCase().includes(s));
     });
   }, [all, q, f, sets.tags]);
   useEffect(() => setPage(0), [q, f, per]);
+  const real = rows.filter((d) => d.source !== 'vpn');
+  const pageReal = shown0(rows, page, per).filter((d) => d.source !== 'vpn');
   const pages = Math.max(1, Math.ceil(rows.length / per));
   const shown = rows.slice(page * per, page * per + per);
+  const pageAll = pageReal.length > 0 && pageReal.every((d) => sel.has(d.id));
+  const flip = (id) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const flipPage = () => setSel((s) => { const n = new Set(s); pageReal.forEach((d) => (pageAll ? n.delete(d.id) : n.add(d.id))); return n; });
+  const picked = [...sel].filter((id) => all.some((d) => d.id === id));
+  const nets = appr?.networks || [];
   const open1 = open && all.find((d) => d.id === open);
 
   return (
     <Page title="Devices & access" sub="Every device that has joined your network. Rename it, give it an icon, filter it, or pause its internet."
-      actions={tab === 'devices' ? <><Segmented value={view} onChange={setView} options={[{ value: 'list', label: 'List' }, { value: 'map', label: 'Map' }]} /><Button icon="plus" onClick={() => setAdding(true)}>Add a device</Button></> : undefined}>
+      actions={tab === 'devices' ? <><Segmented value={view} onChange={setView} options={[{ value: 'list', label: 'List' }, { value: 'map', label: 'Map' }]} /><Button onClick={() => setExporting(true)}>Export devices</Button><Button icon="plus" onClick={() => setAdding(true)}>Add a device</Button></> : undefined}>
       <Tabs value={tab} onChange={setTab} tabs={[{ value: 'devices', label: 'Devices' }, { value: 'profiles', label: 'Profiles' }]} />
       {tab === 'profiles' && <Profiles part onShowDevices={(name) => { setF((x) => ({ ...x, profile: name })); setTab('devices'); }} />}
       {tab === 'devices' && <Approval />}
@@ -270,12 +291,25 @@ export default function Devices({ me }) {
             <Button small onClick={() => setPick(true)}>Columns</Button>
           </div>}>
           <Filters rows={all} f={f} setF={setF} tags={devTags} />
+          <UndoStrip tick={undoTick} onDone={() => { reload(); }} />
+          {picked.length > 0 && (
+            <div className="inline" style={{ marginBottom: 'var(--space-3)', flexWrap: 'wrap' }}>
+              <strong>{picked.length} selected</strong>
+              {nets.length > 0 && <Button small kind="primary" onClick={() => setBulk('move')}>Move to a network</Button>}
+              <Button small kind="danger" onClick={() => setBulk('clear')}>Remove override</Button>
+              <Button small onClick={() => setExporting(true)}>Export selected</Button>
+              <Button small onClick={() => setSel(new Set())}>Clear selection</Button>
+              {pageAll && real.length > picked.length && <Button small onClick={() => setSel(new Set(real.map((d) => d.id)))}>Select all {real.length} matching</Button>}
+              {picked.length === real.length && real.length > pageReal.length && <span className="small muted">All {real.length} matching are selected, on every page.</span>}
+            </div>
+          )}
           <div className="scroll">
             <table className="table">
-              <thead><tr><th>Device</th>{COLUMNS.filter((c) => colIds.includes(c.id)).map((c) => <th key={c.id}>{c.label}</th>)}<th /></tr></thead>
+              <thead><tr><th style={{ width: '2rem' }}><input type="checkbox" aria-label="Select this page" checked={pageAll} onChange={flipPage} /></th><th>Device</th>{COLUMNS.filter((c) => colIds.includes(c.id)).map((c) => <th key={c.id}>{c.label}</th>)}<th /></tr></thead>
               <tbody>
                 {shown.map((d) => (
                   <tr key={d.id} className="clickrow" onClick={() => setOpen(d.id)}>
+                    <td onClick={(e) => e.stopPropagation()}>{d.source !== 'vpn' && <input type="checkbox" aria-label={`Select ${d.name || d.mac}`} checked={sel.has(d.id)} onChange={() => flip(d.id)} />}</td>
                     <td>
                       <div className="inline">
                         <span className={`devicon ${d.online ? '' : 'off'}`}><DeviceIcon d={d} /></span>
@@ -313,6 +347,8 @@ export default function Devices({ me }) {
       </div>
       {open1 && <Details d={open1} groups={groups || []} sets={sets} onClose={() => setOpen(null)} onSaved={reload} onManage={() => { setOpen(null); setTab('profiles'); }} />}
       {opening && <OpenPortModal preset={{ mac: opening.mac, ip: opening.ip, device_name: opening.name || opening.hostname || opening.mac }} apps={fwf?.apps || []} connections={fwf?.connections || []} existing={fwf?.forwards || []} onClose={() => setOpening(null)} onSaved={reloadFwf} reloadApps={reloadFwf} />}
+      {bulk && <BulkDialog ids={picked} action={bulk} nets={nets} holding={appr?.holding} onClose={() => setBulk(null)} onDone={() => { reload(); setUndoTick((x) => x + 1); }} />}
+      {exporting && <ExportDialog networks={[...new Set(all.map((d) => d.network).filter(Boolean))].sort()} selected={picked} matching={real.map((d) => d.id)} onClose={() => setExporting(false)} />}
       {adding && <NewDevice onClose={() => setAdding(false)} onCreated={reload} seen={all.filter((d) => d.mac && !d.name)} />}
       {pick && (
         <Modal title="Columns and rows" onClose={() => setPick(false)} footer={<Button kind="primary" onClick={() => setPick(false)}>Done</Button>}>

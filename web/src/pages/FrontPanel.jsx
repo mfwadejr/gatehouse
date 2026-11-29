@@ -129,7 +129,7 @@ function SettingRows({ settings, onChange }) {
         <div className="formgrid" key={k}>
           <Field label="Setting"><Input value={k} onChange={(nk) => set(k, nk, v)} /></Field>
           <Field label="Value"><Input value={v} onChange={(nv) => set(k, k, nv)} /></Field>
-          <div className="actions"><Button small onClick={() => set(k, '', '')}>Remove</Button></div>
+          <div className="actions"><Button small kind="danger" onClick={() => set(k, '', '')}>Remove</Button></div>
         </div>
       ))}
       <div className="actions"><Button small onClick={() => onChange({ ...(settings || {}), Setting: '' })}>Add a setting</Button></div>

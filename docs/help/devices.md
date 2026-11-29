@@ -13,6 +13,19 @@ The picture uses made-up devices and numbers. Yours will show your own.
 - **Activity** is the live speed, download and upload, and it updates every second while the page is open. That makes it handy for tracking down a slow connection: watch which device lights up when things drag. A device that is quiet shows "idle". Very small speeds show as "<1 kb/s". Each number is the average of the last three seconds, so it moves smoothly instead of jumping. The page stops asking when you leave it or switch to another browser tab.
 - Open a device to change its **Name**, **Icon**, **Profile**, **DNS filtering**, **Notes** and **Fixed address**, or **Pause the internet** for a set time. **Allowed online** turns it off without losing its settings. For a device on a VPN there is also **Sent through** and a Check. The panel also lists **Firewall rules that mention it**.
 - **Add a device** records one that has not joined yet.
+- **Export devices** saves the list as a file (see Many devices at once, below).
+- A box on every row ticks that device. The box in the heading ticks the whole page. The **Override** column shows which network a device was placed on by hand, and the **Any override** filter finds the ones that have one, or none, or one on a particular network.
+
+## Many devices at once
+Tick some devices (or tick the heading box for the page, then **Select all** matching to take every page that the filters show) and a bar appears with what you can do to them.
+- **Move to a network** places every ticked device on the network you choose, the same as setting a device's Virtual Network Override one at a time. You see a check first: how many will change, which are left alone, which are already there, and a before and after for each. Nothing changes until you press the button. If some already have an override, **Leave them where you put them** is chosen for you; **Move them too** replaces it. Every change is saved together and the rules are put in place once, so a failure leaves everything as it was.
+- **Remove override** takes the manual placement off, so each device goes back to the network it joins.
+- A reserved address stays on the network it was made for. The check tells you which devices have one.
+- **Undo this** puts everything back for 30 minutes after a move. A device you changed again in the meantime is left alone. **Download report** saves what happened as a file, and every bulk change is written to the Logs.
+- **New device approval** has the same: **Select all**, **Allow selected**, **Block selected**, and **Place selected on a network**.
+
+## Export devices
+**Export devices** (or **Export selected**) saves the list as Excel, CSV, PDF or JSON. Choose which devices: **All networks**, **Chosen networks**, only the ones you ticked, or what the filters show. Choose the columns, grouped as Who, Where, Rules and Activity, or start from a preset: **Everything**, **Inventory**, **Same as Import** or **Name and address**. In Excel, one sheet holds every device and each network has a sheet of its own. CSV adds a Network column so one file holds every network. A PDF page fits eight columns, so use Excel or CSV for more.
 
 ## Tags
 In a device's window, **Tags** gives it up to five labels, such as media or living room. Tags only help you find things: they show beside the device name, the **Any tag** filter narrows the list to one, Search finds them, and the search box on the list matches them too. They never change what the device is allowed to do; use profiles and Device groups for that.

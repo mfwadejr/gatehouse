@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { post, put, useData } from '../api.js';
 import { Button, Card, Note, Pill, Select, ToggleRow, useAction, fmt } from '../ui.jsx';
+import { BulkDialog } from '../BulkTools.jsx';
 
 // New-device approval: a device never seen before waits on a holding network until the person
 // decides. Off by default; devices already in the list are never held.
@@ -8,9 +9,13 @@ export default function Approval() {
   const { data, reload } = useData('/api/approval', { topics: ['dhcp.leases'], every: 8000 });
   const [run, busy] = useAction();
   const [where, setWhere] = useState({});
+  const [sel, setSel] = useState(() => new Set());
+  const [bulk, setBulk] = useState(null);
   if (!data) return null;
   const nets = data.networks || [];
   const waiting = data.pending || [];
+  const picked = (data?.pending || []).map((p) => p.id).filter((id) => sel.has(id));
+  const flip = (id) => setSel((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const target = (id) => where[id] || nets.find((n) => n.iface !== data.holding)?.iface || '';
   const card = (
     <Card title="New devices" desc="A device that has never joined before can wait on a holding network until you decide. Devices you already have are never held.">
@@ -29,11 +34,23 @@ export default function Approval() {
           </>
         )}
         {waiting.length === 0 && data.enabled && <p className="small muted">Nothing is waiting.</p>}
+        {waiting.length > 1 && (
+          <div className="inline" style={{ flexWrap: 'wrap' }}>
+            <label className="inline"><input type="checkbox" checked={picked.length === waiting.length} onChange={(e) => setSel(e.target.checked ? new Set(waiting.map((p) => p.id)) : new Set())} /> <span className="name">Select all {waiting.length}</span></label>
+            {picked.length > 0 && <>
+              <span className="muted small">{picked.length} selected</span>
+              <Button small kind="primary" onClick={() => setBulk('allow')}>Allow selected</Button>
+              <Button small kind="danger" onClick={() => setBulk('block')}>Block selected</Button>
+              {nets.length > 1 && <Button small onClick={() => setBulk('place')}>Place selected on a network</Button>}
+            </>}
+          </div>
+        )}
         {waiting.length > 0 && (
           <div className="list">
             {waiting.map((p) => (
               <div className="item" key={p.id} style={{ display: 'block' }}>
                 <div className="row" style={{ justifyContent: 'space-between', gap: 'var(--space-2)' }}>
+                  {waiting.length > 1 && <input type="checkbox" aria-label={`Select ${p.name || p.mac}`} checked={sel.has(p.id)} onChange={() => flip(p.id)} />}
                   <div><div className="name">{p.name || p.vendor || p.mac} <Pill tone={p.state === 'blocked' ? 'bad' : 'warn'}>{p.state === 'blocked' ? 'Blocked' : 'Waiting'}</Pill></div>
                     <div className="meta mono">{p.mac}{p.vendor ? ` · ${p.vendor}` : ''} · first seen {fmt.ago(p.first_seen)}</div></div>
                   <div className="inline" style={{ gap: 'var(--space-1-5)', flexWrap: 'wrap' }}>
@@ -55,5 +72,6 @@ export default function Approval() {
       </div>
     </Card>
   );
-  return !data.enabled && waiting.length === 0 ? <details className="more"><summary>New device approval</summary>{card}</details> : card;
+  const dialog = bulk && <BulkDialog ids={picked} action={bulk} nets={nets} holding={data.holding} onClose={() => { setBulk(null); setSel(new Set()); reload(); }} onDone={reload} />;
+  return !data.enabled && waiting.length === 0 ? <details className="more"><summary>New device approval</summary>{card}</details> : <>{card}{dialog}</>;
 }

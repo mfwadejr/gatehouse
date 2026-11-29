@@ -120,7 +120,7 @@ function BlockList({ minutes, reload }) {
       {data?.full && <Note tone="warn">The block list is full ({data.max?.toLocaleString()} addresses), so new addresses are not being blocked. Remove some below, or wait for them to be released.</Note>}
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <div><b>Blocked right now</b>{list.length > 0 && <span className="muted"> · {list.length.toLocaleString()} {list.length === 1 ? 'address' : 'addresses'}, {allGroups} {allGroups === 1 ? 'group' : 'groups'}</span>}</div>
-        {list.length > 1 && <Button small disabled={busy} onClick={() => run(async () => { await post('/api/threat/blocks/clear', {}); again(); }, 'Everything was unblocked.')}>Remove all</Button>}
+        {list.length > 1 && <Button small kind="danger" disabled={busy} onClick={() => run(async () => { await post('/api/threat/blocks/clear', {}); again(); }, 'Everything was unblocked.')}>Remove all</Button>}
       </div>
       {list.length > 10 && <Input placeholder="Find an address or a reason" value={q} onChange={setQ} />}
       <div className="list">

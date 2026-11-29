@@ -351,7 +351,7 @@ function Upstreams({ ups, reload, onAdd }) {
   const allDown = ups.length > 0 && ups.every((u) => u.state === 'down');
   return (
     <Card title="Upstream DNS servers" desc="Where NopeWarden asks when it does not already know the answer."
-      actions={<><Button small icon="plus" onClick={onAdd}>Add</Button><Button small onClick={() => run(() => post('/api/dns/cache/flush'), 'Memory cleared.')}>Clear saved answers</Button></>}>
+      actions={<><Button small icon="plus" onClick={onAdd}>Add</Button><Button small kind="danger" onClick={() => run(() => post('/api/dns/cache/flush'), 'Memory cleared.')}>Clear saved answers</Button></>}>
       <Field label="Which server is asked first" hint={ordered ? 'The first server in the list is asked; the next one only if it does not answer. Use the arrows to change the order.' : 'NopeWarden measures how fast each one answers and asks the fastest first. Slower ones are the backup.'}>
         <Segmented value={ordered ? 'ordered' : 'fastest'} onChange={setMode} options={[{ value: 'fastest', label: 'Fastest first' }, { value: 'ordered', label: 'In my order' }]} />
       </Field>

@@ -88,7 +88,7 @@ export default function GuestPortal() {
               <Field label="Logo (optional)" hint="A small PNG, JPEG, GIF or WebP picture, up to 100 KB. It is stored on this device and shown at the top of the page.">
                 <div className="row">
                   <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" onChange={pickLogo} />
-                  {f.logo && <Button small onClick={() => set('logo')('')}>Remove the logo</Button>}
+                  {f.logo && <Button small kind="danger" onClick={() => set('logo')('')}>Remove the logo</Button>}
                 </div>
                 {f.logoError && <span className="small" style={{ color: 'var(--color-status-warning)' }}>{f.logoError}</span>}
               </Field>

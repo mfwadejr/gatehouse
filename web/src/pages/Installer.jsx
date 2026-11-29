@@ -108,7 +108,7 @@ export default function Installer() {
         <Note tone="bad" title="This erases the disk">{disk?.model || f.disk} ({gb(disk?.size || 0)}) at <span className="mono">{f.disk}</span> will be wiped, including anything stored on it.</Note>
         <Field label={`Type ${f.disk} to confirm`}><Input value={f.confirm} onChange={set('confirm')} autoComplete="off" className="mono" /></Field>
         {err && <Note tone="bad">{err}</Note>}
-        <div className="actions"><Button onClick={() => setStep(1)}>Back</Button><Button kind="primary" disabled={busy || f.confirm !== f.disk} onClick={start}>Erase and install</Button></div>
+        <div className="actions"><Button onClick={() => setStep(1)}>Back</Button><Button kind="danger" disabled={busy || f.confirm !== f.disk} onClick={start}>Erase and install</Button></div>
       </Shell>
     );
   }

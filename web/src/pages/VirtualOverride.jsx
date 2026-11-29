@@ -21,7 +21,7 @@ export default function VirtualOverride({ d, onSaved }) {
     <Field label="Virtual Network Override" hint="Assign this device to a specific VLAN, wherever it connects (cable or Wi-Fi). NopeWarden puts the device's traffic on that VLAN at its own port.">
       {on ? (
         <div className="stack">
-          <p className="small">On <b>{d.override_network || d.override}</b>. <Button small disabled={busy} onClick={() => set('', 'Back on its own network.')}>Remove the override</Button></p>
+          <p className="small">On <b>{d.override_network || d.override}</b>. <Button small kind="danger" disabled={busy} onClick={() => set('', 'Back on its own network.')}>Remove the override</Button></p>
           <p className="small muted">It takes effect when the device next asks for an address. Turn its Wi-Fi off and on, or unplug the cable for a moment, to make it immediate.</p>
         </div>
       ) : (

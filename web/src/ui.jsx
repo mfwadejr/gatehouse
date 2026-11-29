@@ -471,7 +471,7 @@ export function Form({ onSubmit, children, ...rest }) {
 }
 
 // ---------- modal ----------
-export function Modal({ title, onClose, children, footer }) {
+export function Modal({ title, onClose, children, footer, wide }) {
   const ref = useRef(null);
   // The page behind a dialog refreshes itself and hands it a new onClose each time. The dialog must
   // not treat that as "opened again" (it would grab focus back from the field being typed in).
@@ -487,7 +487,7 @@ export function Modal({ title, onClose, children, footer }) {
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label={title}>
       <div className="scrim" onClick={onClose} />
-      <div className="modal" ref={ref} onKeyDown={(e) => enterToPrimary(e, ref.current)}>
+      <div className={wide ? 'modal wide' : 'modal'} ref={ref} onKeyDown={(e) => enterToPrimary(e, ref.current)}>
         <h2>{title}</h2>
         {children}
         {footer && <div className="actions endalign">{footer}</div>}
