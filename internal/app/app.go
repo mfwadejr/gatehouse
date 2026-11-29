@@ -378,7 +378,7 @@ func (a *App) loadUpstreams() error {
 // live events ------------------------------------------------------------
 
 func (a *App) pushLive(e dnssrv.LogEntry) {
-	e.Why = dnsItem(dnssrv.Row{LogEntry: e}).Why
+	e.Why = dnsItem(dnssrv.Row{LogEntry: e}, a.profileOf(a.profileNames(), e.Client)).Why
 	a.liveMu.Lock()
 	a.liveBuf = append(a.liveBuf, e)
 	if len(a.liveBuf) > 50 {
@@ -449,6 +449,7 @@ func (a *App) Run(ctx context.Context) error {
 	run(func() { a.runUPnP(ctx) })
 	run(func() { a.forwardSyncLoop(ctx) })
 	run(func() { a.mdnsLoop(ctx) })
+	run(func() { a.termReaper(ctx) })
 	run(func() { a.alertLoop(ctx) })
 	run(func() { a.ddnsLoop(ctx) })
 	run(func() { a.haServe(ctx) })

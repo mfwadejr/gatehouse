@@ -30,7 +30,7 @@ Select a row to see why it was answered the way it was: which list blocked it, w
 
 ## Common tasks
 1. Allow a blocked site: **Always allow or block**, type the name, choose allow, **Add**.
-2. Find out why a site is blocked: **Why is this blocked?**, type the name, **Check**.
+2. Find out why a site is blocked: **Why is this blocked?**, type the name, **Check**. It checks every profile and says which ones block it and by which list, for example Blocked for profile (Default) by AdGuard DNS filter: wifelovers.com. Choose a profile next to the name to ask about just that one. If a list holds the name but the profile does not use that list, it says so.
 3. Name a device on your network: **Your own names**, enter the name and address, **Add**.
 
 4. Block an app, a category or a website for one device, a network or at set hours: use **Blocks** on the Protection page.

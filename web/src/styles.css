@@ -945,8 +945,20 @@ button.tag:hover { color: var(--color-text-primary); border-color: var(--color-b
 .fanicon.ok { color: var(--color-status-good); }
 .fanicon.warm { color: var(--color-status-warning); }
 .fanicon.bad { color: var(--color-status-bad); }
-.fan.stopped b { color: var(--color-status-bad); }
+.fanword { font-weight: var(--font-weight-medium); }
+.fw-good { color: var(--color-status-good); }
+.fw-warn { color: var(--color-status-warning); }
+.fw-bad { color: var(--color-status-bad); }
+.fan.failed b { color: var(--color-status-bad); }
+.fan.degraded b { color: var(--color-status-warning); }
 .fanicon .spin { transform-origin: 24px 24px; animation: fanspin linear infinite; }
 @keyframes fanspin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .fanicon .spin { animation: none; } }
 .coolsum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+.removalbullets { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-1); }
+
+.tablewrap { overflow-x: auto; }
+.nettable td, .nettable th { white-space: nowrap; }
+.nettable .rowclick { cursor: pointer; }
+.nettable .rowclick:hover td { background: var(--color-bg-inset); }

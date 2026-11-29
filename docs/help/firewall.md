@@ -66,6 +66,9 @@ To use it, type its name in the "What for" box of any rule or open port. Several
 
 A service that a rule, an open port or a route uses cannot be deleted until that changes, and NopeWarden names the one in the way.
 
+## Devices finding each other
+Printers, Chromecast, AirPlay and Home Assistant find each other by announcing themselves, which normally stops at the edge of a network. **Devices finding each other** passes those announcements between networks. It has three choices. **Off** is the default: each network only sees its own devices. **Auto** pairs your trusted and private networks with each other and leaves guest and isolated networks out, so they stay separate; new networks join by themselves if they are trusted or private, and the card names who is taking part. **Custom** lets you choose exactly which networks are paired. Passing announcements only lets devices find each other; what they may then do is still decided by the rules between the two networks.
+
 ## Common tasks
 1. Open a port for a game console: **Open ports**, **Open a port**, choose the app, choose the device, **Save**, **Review and apply**.
 2. Open a port in three taps: **Open ports**, **Open a port**, tap the app, tap the device. NopeWarden tells you which port it used. If that is not the right port, choose **Change port** and enter it yourself. A port that is already in use is never picked for you. NopeWarden asks for a different one.

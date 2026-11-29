@@ -240,7 +240,13 @@ func like(s string) string {
 	return "%" + strings.NewReplacer("%", "", "_", "", `\`, "").Replace(strings.TrimSpace(s)) + "%"
 }
 
-func dnsItem(r dnssrv.Row) LogItem {
+// dnsItem words one lookup. profile is the name of the profile the device is in now ("" when it is not
+// known), so a block reads "Blocked for profile (Default) by ...".
+func dnsItem(r dnssrv.Row, profile ...string) LogItem {
+	prof := ""
+	if len(profile) > 0 {
+		prof = profile[0]
+	}
 	it := LogItem{Key: "d" + strconv.FormatInt(r.ID, 10), TS: r.TS, Kind: "dns", Who: r.ClientName, Addr: r.Client, What: r.QName, Detail: r.QType + " lookup", Verdict: "allowed",
 		RCode: r.RCode, AnswerUS: r.LatencyUS, Server: dnsAnsweredBy(r)}
 	if it.Who == "" {
@@ -249,9 +255,13 @@ func dnsItem(r dnssrv.Row) LogItem {
 	switch r.Result {
 	case "blocked":
 		it.Verdict = "blocked"
-		it.Why = "Blocked by the DNS list"
+		for_ := "Blocked"
+		if prof != "" {
+			for_ = "Blocked for profile (" + prof + ")"
+		}
+		it.Why = for_ + " by the DNS list."
 		if r.Rule != "" {
-			it.Why = fmt.Sprintf("Blocked by %q on your DNS lists.", r.Rule)
+			it.Why = for_ + " by " + r.Rule + "."
 		}
 	case "cached":
 		it.Why = "Answered from memory. Not on any block list."
@@ -362,8 +372,9 @@ func (a *App) logItems(r *http.Request, limit int) ([]LogItem, bool) {
 		}
 		if rows, err := a.QLog.Search(f); err == nil {
 			zones := map[string]string{} // a device's network, looked up once per address
+			names := a.profileNames()
 			for _, r := range rows {
-				it := dnsItem(r)
+				it := dnsItem(r, a.profileOf(names, r.Client))
 				if r.Via != "" {
 					it.Via, it.ViaKind = a.viaOf(r.Via)
 				}
@@ -403,4 +414,25 @@ func (a *App) logItems(r *http.Request, limit int) ([]LogItem, bool) {
 		items = []LogItem{}
 	}
 	return items, more
+}
+
+// profileNames maps each profile's number to its name.
+func (a *App) profileNames() map[int64]string {
+	out := map[int64]string{}
+	if a.Lists == nil {
+		return out
+	}
+	gs, _ := a.Lists.Groups()
+	for _, g := range gs {
+		out[g.ID] = g.Name
+	}
+	return out
+}
+
+// profileOf is the name of the profile the device with this address is in, or "" when unknown.
+func (a *App) profileOf(names map[int64]string, client string) string {
+	if a.Devices == nil || client == "" {
+		return ""
+	}
+	return names[a.Devices.Client(client).GroupID]
 }

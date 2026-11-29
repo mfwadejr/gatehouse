@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -22,8 +23,14 @@ const termEnabledSetting = "term.enabled"
 
 type termOwner struct {
 	user    string
+	ip      string
 	started time.Time
+	leaveAt time.Time // set when the page it was open in went away; it closes then unless the page comes back
 }
+
+// termLeaveGrace is how long a terminal waits after its page went away before it closes. A reload
+// comes back inside this and picks the session up where it was; a closed tab does not.
+const termLeaveGrace = 20 * time.Second
 
 // termConfirmed remembers, per signed-in session, when the password or code was last checked for
 // the terminal, so opening it again soon after does not ask a second time.
@@ -262,7 +269,7 @@ func (a *App) registerDiagnosticsRoutes() {
 			return
 		}
 		termOwners.Lock()
-		termOwners.m[id] = termOwner{c.User.Username, time.Now()}
+		termOwners.m[id] = termOwner{user: c.User.Username, ip: c.IP, started: time.Now()}
 		termOwners.Unlock()
 		a.event(c.User.Username, "warning", "Opened a terminal", "From "+c.IP+".")
 		api.JSON(w, 200, map[string]any{"id": id})
@@ -274,6 +281,14 @@ func (a *App) registerDiagnosticsRoutes() {
 		if !found || o.user != c.User.Username {
 			api.Error(w, http.StatusNotFound, "that terminal is not open")
 			return false
+		}
+		if !o.leaveAt.IsZero() { // the page is back
+			termOwners.Lock()
+			if cur, ok2 := termOwners.m[id]; ok2 {
+				cur.leaveAt = time.Time{}
+				termOwners.m[id] = cur
+			}
+			termOwners.Unlock()
 		}
 		if a.Config.Setting(termEnabledSetting, "0") != "1" {
 			api.Error(w, http.StatusForbidden, "the terminal is switched off")
@@ -326,6 +341,65 @@ func (a *App) registerDiagnosticsRoutes() {
 		a.Net.TermResize(id, in.Rows, in.Cols)
 		ok(w)
 	})
+	// Every open session, whoever opened it: who, from where, since when, how long idle.
+	s.HandleAdmin("GET /api/term/sessions", func(w http.ResponseWriter, r *http.Request, c *api.Ctx) {
+		out := []map[string]any{}
+		if a.Net == nil {
+			api.JSON(w, 200, out)
+			return
+		}
+		for _, t := range a.Net.TermList() {
+			termOwners.Lock()
+			o, known := termOwners.m[t.ID]
+			termOwners.Unlock()
+			row := map[string]any{"id": t.ID, "started": t.Started, "idle": t.Idle, "user": "", "ip": "", "mine": known && o.user == c.User.Username}
+			if known {
+				row["user"], row["ip"] = o.user, o.ip
+			}
+			out = append(out, row)
+		}
+		api.JSON(w, 200, out)
+	})
+	// Close any open session, including another administrator's. The Logs say who closed whose.
+	s.HandleAdmin("POST /api/term/sessions/{id}/close", func(w http.ResponseWriter, r *http.Request, c *api.Ctx) {
+		id := r.PathValue("id")
+		if a.Net == nil {
+			fail(w, errNoHelper)
+			return
+		}
+		termOwners.Lock()
+		o, known := termOwners.m[id]
+		delete(termOwners.m, id)
+		termOwners.Unlock()
+		sum, err := a.Net.TermClose(id)
+		if err != nil {
+			api.Error(w, http.StatusNotFound, "that terminal is not open")
+			return
+		}
+		whose := "a terminal that was open from before the console last restarted"
+		if known {
+			whose = o.user + "'s terminal"
+			if o.user == c.User.Username {
+				whose = "their own terminal"
+			}
+		}
+		a.event(c.User.Username, "warning", "Closed a terminal", fmt.Sprintf("Closed %s by hand. It had been open for %d seconds.", whose, sum.Seconds))
+		ok(w)
+	})
+	// The page it was open in has gone. It closes soon unless the page comes back (a reload).
+	s.HandleAdmin("POST /api/term/{id}/leave", func(w http.ResponseWriter, r *http.Request, c *api.Ctx) {
+		id := r.PathValue("id")
+		if !mine(w, c, id) {
+			return
+		}
+		termOwners.Lock()
+		if o, found := termOwners.m[id]; found {
+			o.leaveAt = time.Now().Add(termLeaveGrace)
+			termOwners.m[id] = o
+		}
+		termOwners.Unlock()
+		ok(w)
+	})
 	s.HandleAdmin("DELETE /api/term/{id}", func(w http.ResponseWriter, r *http.Request, c *api.Ctx) {
 		id := r.PathValue("id")
 		if !mine(w, c, id) || a.Net == nil {
@@ -335,4 +409,32 @@ func (a *App) registerDiagnosticsRoutes() {
 		a.termFinished(id, "Closed by the person using it.", fmt.Sprintf("Open for %d seconds.", sum.Seconds))
 		ok(w)
 	})
+}
+
+// termReaper closes a terminal whose page went away and did not come back.
+func (a *App) termReaper(ctx context.Context) {
+	t := time.NewTicker(5 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if a.Net == nil {
+			continue
+		}
+		var due []string
+		termOwners.Lock()
+		for id, o := range termOwners.m {
+			if !o.leaveAt.IsZero() && time.Now().After(o.leaveAt) {
+				due = append(due, id)
+			}
+		}
+		termOwners.Unlock()
+		for _, id := range due {
+			sum, _ := a.Net.TermClose(id)
+			a.termFinished(id, "Closed because its page was closed.", fmt.Sprintf("Open for %d seconds.", sum.Seconds))
+		}
+	}
 }

@@ -36,7 +36,7 @@ NopeWarden also watches over time. Every 15 minutes it notes each drive's sector
 
 When that alert is off and a drive has a problem, the card says so, so you know nothing will tell you away from the screen.
 
-The **Self-test schedule** under the drives sets when each drive tests itself. By default that is a short test every Sunday at 03:00 and a long one on the first Sunday of the month at 03:30. Inside **Details**, **Run a short self-test** and **Run a long self-test** start one now. The last result shows beside the verdict.
+The **Self-test schedule** under the drives sets when each drive tests itself. By default that is a short test every Sunday at 03:00 and a long one on the first Sunday of the month at 03:30. Inside **Details**, **Run a short self-test** and **Run a long self-test** start one now. A test that is running is shown with how much is left, and the Run buttons wait until it ends. The last result shows beside the verdict, dated by when NopeWarden saw it finish. A drive only counts the hours it is powered on, so a test NopeWarden did not see finish says running time instead of a date. If the machine was off at the chosen time, the missed test starts the next time it is on.
 
 A line under the list says whether a backup has been downloaded to somewhere other than this machine's own drive. If the drive fails, backups kept only on it go with it.
 
@@ -90,7 +90,7 @@ Press **Check this address** to confirm one. NopeWarden then connects to that se
 A terminal is a full command line with the highest rights on the machine. Anyone who can sign in as an administrator and pass the check can do anything on it, so NopeWarden is careful:
 - It is off until you switch it on, and only administrators can use it.
 - Switching it on asks for your password, or your authenticator code if you use one. Opening it asks again only if the last check was more than 15 minutes ago.
-- It closes by itself when nobody has typed for 10 minutes, and after two hours at most. Two can be open at once.
+- It closes by itself when nobody has typed for 10 minutes, and after two hours at most. Two can be open at once, by anyone: the card lists each one with who opened it, from where and for how long, and **Close** ends any of them (the Logs record who closed whose). A reload reconnects to your terminal. Leaving the page for another one closes it, and closing the tab closes it after a few seconds.
 - Logs record who opened it, when, from where, and when it closed. What is typed is not recorded.
 - It cannot hold up your traffic by itself. If you break something from it, that is down to the command you typed.
 

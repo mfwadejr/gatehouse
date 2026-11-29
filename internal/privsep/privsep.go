@@ -69,6 +69,9 @@ type NetController interface {
 	ThreatRollback() error
 	LCDStatus() netd.LCDInfo
 	HwLoad() []string
+	FanTestStart() error
+	FanTestState() netd.FanTestStatus
+	FanTestAbort()
 	LCDDetect() (netd.LCDFacts, error)
 	LCDInstallStart() error
 	LCDRemove() error
@@ -88,6 +91,7 @@ type NetController interface {
 	TermWrite(id string, data []byte) error
 	TermResize(id string, rows, cols int) error
 	TermClose(id string) (netd.TermSummary, error)
+	TermList() []netd.TermInfo
 }
 
 const maxRequest = 16 << 20
@@ -430,6 +434,13 @@ func (s *Server) dispatchNet(r request) (any, error) {
 		return s.Net.NDPIInstalled(), nil
 	case "hw.load":
 		return s.Net.HwLoad(), nil
+	case "fantest.start":
+		return nil, s.Net.FanTestStart()
+	case "fantest.state":
+		return s.Net.FanTestState(), nil
+	case "fantest.abort":
+		s.Net.FanTestAbort()
+		return nil, nil
 	case "lcd.status":
 		return s.Net.LCDStatus(), nil
 	case "lcd.detect":
@@ -552,6 +563,8 @@ func (s *Server) dispatchNet(r request) (any, error) {
 			return nil, errors.New("bad parameters")
 		}
 		return nil, s.Net.TermResize(p.ID, p.Rows, p.Cols)
+	case "term.list":
+		return s.Net.TermList(), nil
 	case "term.close":
 		var p struct {
 			ID string `json:"id"`
@@ -847,6 +860,19 @@ func (c *Client) HwLoad() []string {
 	return out
 }
 
+// FanTestStart begins the fan test in the helper.
+func (c *Client) FanTestStart() error { return c.call("fantest.start", nil, nil) }
+
+// FanTestState reports the fan test as it is now or as it last ended.
+func (c *Client) FanTestState() netd.FanTestStatus {
+	var out netd.FanTestStatus
+	c.call("fantest.state", nil, &out)
+	return out
+}
+
+// FanTestAbort stops a running fan test; the board takes the fans back.
+func (c *Client) FanTestAbort() { c.call("fantest.abort", nil, nil) }
+
 // LCDStatus describes the front panel display software.
 func (c *Client) LCDStatus() netd.LCDInfo {
 	var out netd.LCDInfo
@@ -1057,6 +1083,16 @@ func (c *Client) TermWrite(id string, data []byte) error {
 // TermResize sets the window size.
 func (c *Client) TermResize(id string, rows, cols int) error {
 	return c.call("term.resize", map[string]any{"id": id, "rows": rows, "cols": cols}, nil)
+}
+
+// TermList lists the open terminal sessions.
+func (c *Client) TermList() []netd.TermInfo {
+	var out []netd.TermInfo
+	c.call("term.list", nil, &out)
+	if out == nil {
+		out = []netd.TermInfo{}
+	}
+	return out
 }
 
 // TermClose ends a session.

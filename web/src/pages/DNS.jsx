@@ -426,6 +426,8 @@ function Lists() {
   const [rule, setRule] = useState({ domain: '', action: 'block', note: '', kind: '' });
   const [q, setQ] = useState('');
   const [why, setWhy] = useState(null);
+  const [prof, setProf] = useState('0');
+  const { data: profiles } = useData('/api/dns/groups');
   const [names, setNames] = useState(null);
   return (
     <>
@@ -472,18 +474,20 @@ function Lists() {
         </div>
       </Card>
 
-      <Card title="Why is this blocked?" desc="Type a name to see which list is responsible. To find out why one device cannot reach a site, use Why can't it reach that? on the Diagnostics page, Tools tab.">
+      <Card title="Why is this blocked?" desc="Type a name to see which list is responsible, and for which profiles. To find out why one device cannot reach a site, use Why can't it reach that? on the Diagnostics page, Tools tab.">
         <div className="inline">
           <div style={{ flex: '1 1 14rem' }}><Input value={q} onChange={setQ} aria-label="Name to check" placeholder="ads.example.com" /></div>
-          <Button disabled={!q} onClick={() => run(() => get(`/api/dns/explain?domain=${encodeURIComponent(q)}`)).then(setWhy)}>Check</Button>
+          {(profiles || []).length > 1 && <Select aria-label="Profile to check" value={prof} onChange={setProf} options={[{ value: '0', label: 'Every profile' }, ...(profiles || []).map((g) => ({ value: String(g.id), label: g.name }))]} />}
+          <Button disabled={!q} onClick={() => run(() => get(`/api/dns/explain?domain=${encodeURIComponent(q)}&group=${prof}`)).then(setWhy)}>Check</Button>
         </div>
         {why && (
           <Note tone={why.blocked ? 'bad' : 'good'} title={why.blocked ? 'Blocked' : 'Not blocked'}>
-            {why.reason === 'custom-block' && ` by your own rule "${why.rule}".`}
-            {why.reason === 'list' && ` by ${why.rule}.`}
-            {why.reason === 'custom-allow' && ' Your own allow rule lets it through.'}
-            {why.reason === 'none' && ' No list contains it.'}
-            {why.reason === 'unfiltered' && ' Filtering is off for the default group.'}
+            {why.summary}
+            {why.profiles?.length > 1 && (
+              <ul className="small" style={{ margin: 'var(--space-2) 0 0', paddingLeft: 'var(--space-5)' }}>
+                {why.profiles.map((p) => <li key={p.id}>{p.name}: {p.blocked ? 'blocked' : 'not blocked'}</li>)}
+              </ul>
+            )}
           </Note>
         )}
       </Card>

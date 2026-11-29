@@ -2,6 +2,7 @@ package netd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -37,7 +38,9 @@ type Drive struct {
 	// ("pending"), sectors that could not be read ("uncorrectable"), cable errors ("crc"), media
 	// errors ("media") and wear. Only the ones the drive reports are present.
 	Counters  map[string]int64 `json:"counters,omitempty"`
-	Test      *SelfTest        `json:"test,omitempty"`       // the drive's latest self-test
+	Test      *SelfTest        `json:"test,omitempty"`       // the drive's latest finished self-test
+	Testing   bool             `json:"testing,omitempty"`    // a self-test is running now (it is not in the drive's log until it finishes)
+	Remaining int              `json:"remaining,omitempty"`  // percent of the running test still to go
 	Trend     []string         `json:"trend,omitempty"`      // plain lines about counters that rose, added by the app
 	Gone      bool             `json:"gone,omitempty"`       // the drive was seen before and is no longer there
 	LogErrors []string         `json:"log_errors,omitempty"` // disk errors in the system log, last 24 hours
@@ -49,6 +52,11 @@ type SelfTest struct {
 	Result  string `json:"result"` // Passed, Failed or Interrupted
 	Hours   int    `json:"hours"`  // drive's power-on hours when it ran
 	Running bool   `json:"running"`
+	// RunHours is how long the drive has been powered on since it ran. A machine that is switched off
+	// between uses counts only the time it was on, so this is not a calendar age; the app adds the real
+	// date when it saw the test finish.
+	RunHours int   `json:"run_hours"`
+	At       int64 `json:"at,omitempty"` // when it finished, if NopeWarden saw it finish
 }
 
 type DiskReport struct {
@@ -85,6 +93,15 @@ type smartJSON struct {
 		UnsafeShutdowns int `json:"unsafe_shutdowns"`
 		PowerOnHours    int `json:"power_on_hours"`
 	} `json:"nvme_smart_health_information_log"`
+	// The drive's own state: a test that is running shows here, not in the log.
+	ATAData *struct {
+		SelfTest struct {
+			Status struct {
+				Value     int `json:"value"`
+				Remaining int `json:"remaining_percent"`
+			} `json:"status"`
+		} `json:"self_test"`
+	} `json:"ata_smart_data"`
 	ATATests *struct {
 		Standard struct {
 			Table []struct {
@@ -100,7 +117,11 @@ type smartJSON struct {
 		} `json:"standard"`
 	} `json:"ata_smart_self_test_log"`
 	NVMeTests *struct {
-		Table []struct {
+		Current *struct {
+			Value int `json:"value"`
+		} `json:"current_self_test_operation"`
+		Completion int `json:"current_self_test_completion_percent"`
+		Table      []struct {
 			Code struct {
 				String string `json:"string"`
 			} `json:"self_test_code"`
@@ -172,7 +193,7 @@ func judge(d *Drive, j smartJSON, hdd bool) {
 		hours = j.NVMe.PowerOnHours
 	}
 	if hours >= 0 {
-		line("Powered on", fmt.Sprintf("%s (%d days)", fmtHours(hours), hours/24))
+		line("Powered on", fmtHours(hours))
 	} else {
 		miss("time powered on")
 	}
@@ -247,13 +268,19 @@ func judge(d *Drive, j smartJSON, hdd bool) {
 		d.Counters["wear"] = int64(d.Wear)
 	}
 	d.Test = lastSelfTest(j)
+	d.Testing, d.Remaining = selfTestRunning(j)
+	if d.Testing {
+		line("Self-test", fmt.Sprintf("Running now, about %d%% left", d.Remaining))
+	}
 	if d.Test != nil {
 		when := ""
 		if d.Test.Running {
+			d.Testing = true
 			line("Self-test", d.Test.Kind+" test running now")
 		} else {
 			if d.Test.Hours > 0 && hours >= d.Test.Hours {
-				when = ", " + fmtHours(hours-d.Test.Hours) + " ago"
+				d.Test.RunHours = hours - d.Test.Hours
+				when = ", " + fmtHours(d.Test.RunHours) + " of running time ago"
 			}
 			line("Last self-test", d.Test.Kind+": "+d.Test.Result+when)
 		}
@@ -268,6 +295,42 @@ func judge(d *Drive, j smartJSON, hdd bool) {
 			d.Level = "warn"
 		}
 	}
+}
+
+// selfTestRunning says whether the drive is running a self-test now, and how much is left. A test that
+// is running is in the drive's execution status, not in its self-test log (it is added to the log when
+// it finishes), so the log alone cannot say.
+func selfTestRunning(j smartJSON) (bool, int) {
+	if j.ATAData != nil {
+		v := j.ATAData.SelfTest.Status.Value
+		if v>>4 == 15 {
+			left := j.ATAData.SelfTest.Status.Remaining
+			if left == 0 {
+				left = (v & 15) * 10
+			}
+			return true, left
+		}
+	}
+	if j.NVMeTests != nil && j.NVMeTests.Current != nil && j.NVMeTests.Current.Value != 0 {
+		return true, max(0, 100-j.NVMeTests.Completion)
+	}
+	return false, 0
+}
+
+// plainSmartError turns what smartctl said when it would not start a test into a sentence.
+func plainSmartError(out string) string {
+	low := strings.ToLower(out)
+	switch {
+	case strings.Contains(low, "can't start self-test") || strings.Contains(low, "-t force") || strings.Contains(low, "smartctl -x"):
+		return "A self-test is already running on this drive. Wait for it to finish, then try again."
+	case strings.Contains(low, "not supported") || strings.Contains(low, "unsupported"):
+		return "This drive does not support that kind of self-test."
+	case strings.Contains(low, "permission denied") || strings.Contains(low, "operation not permitted"):
+		return "NopeWarden was not allowed to talk to the drive."
+	case strings.Contains(low, "unable to detect device type") || strings.Contains(low, "no such device"):
+		return "The drive could not be reached. Check that it is still connected."
+	}
+	return "The drive did not accept the test. Try again in a minute."
 }
 
 // lastSelfTest reads the newest entry of the drive's self-test log.
@@ -490,9 +553,18 @@ func (s *Service) DiskSelfTest(name, kind string) error {
 	if _, err := lookPath("smartctl"); err != nil {
 		return fmt.Errorf("NopeWarden needs the SMART tool to test a drive")
 	}
+	// Ask the drive first: one that is already testing would refuse, and the refusal is not a sentence.
+	if cur, _ := sysRun(20*time.Second, "smartctl", "-j", "-c", "/dev/"+name); cur != "" {
+		var j smartJSON
+		if json.Unmarshal([]byte(cur), &j) == nil {
+			if on, left := selfTestRunning(j); on {
+				return fmt.Errorf("a self-test is already running on this drive, about %d%% left. Wait for it to finish, then try again", left)
+			}
+		}
+	}
 	out, err := sysRun(30*time.Second, "smartctl", "-t", kind, "/dev/"+name)
 	if err != nil && !strings.Contains(out, "Testing has begun") && !strings.Contains(out, "Self-test has begun") {
-		return fmt.Errorf("the drive did not start the test: %s", smartLastLine(out))
+		return errors.New(plainSmartError(out))
 	}
 	return nil
 }

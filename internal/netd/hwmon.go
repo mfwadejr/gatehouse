@@ -31,6 +31,7 @@ var hwLoadDrivers = func() []string {
 
 // HwLoad loads the sensor drivers this machine has chips for and returns their names.
 func (s *Service) HwLoad() []string {
+	s.FanTestRecover() // a test cut short by a restart leaves the fans as the test set them
 	loaded := hwLoadDrivers()
 	if len(loaded) > 0 {
 		if err := os.MkdirAll(filepath.Dir(hwLoadFile), 0o755); err == nil {

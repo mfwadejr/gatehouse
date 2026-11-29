@@ -41,7 +41,14 @@ func (a *App) diskHistPoints() []histPoint {
 func (a *App) registerDiskRoutes() {
 	a.registerDiskWatchRoutes()
 	a.API.Handle("GET /api/disk/health", func(w http.ResponseWriter, r *http.Request, c *api.Ctx) {
-		api.JSON(w, 200, a.diskViewNow(5*time.Minute))
+		v := a.diskViewNow(5 * time.Minute)
+		for _, d := range v.Drives { // while a test runs, the answer is only seconds old
+			if d.Testing {
+				v = a.diskViewNow(10 * time.Second)
+				break
+			}
+		}
+		api.JSON(w, 200, v)
 	})
 	// Installs the small program that reads drive health, then looks again.
 	a.API.HandleAdmin("POST /api/disk/tool", func(w http.ResponseWriter, r *http.Request, c *api.Ctx) {

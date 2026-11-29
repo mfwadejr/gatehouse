@@ -18,6 +18,40 @@ type MDNSPolicy struct {
 	Pairs []MDNSPair `json:"pairs"`
 	// Services limits what is copied (for example _ipp._tcp). Empty means everything.
 	Services []string `json:"services"`
+	// Auto pairs every trusted and private network with every other one, and leaves guest and isolated
+	// networks (and custom ones) out. The pairs follow the networks as they are added and removed.
+	Auto bool `json:"auto"`
+}
+
+// AutoNetworks says which networks Auto takes in and which it leaves out.
+func AutoNetworks(zones []Zone) (in, out []string) {
+	for _, z := range zones {
+		if z.Kind == KindWan || len(z.Ifaces) == 0 {
+			continue
+		}
+		if z.Kind == KindTrusted || z.Kind == KindPrivate {
+			in = append(in, z.Name)
+		} else if z.Kind != KindVpn {
+			out = append(out, z.Name)
+		}
+	}
+	return in, out
+}
+
+// Effective is the policy with Auto worked out: when it is on, the pairs are every pair of the
+// trusted and private networks as they are now.
+func (p MDNSPolicy) Effective(zones []Zone) MDNSPolicy {
+	if !p.Auto {
+		return p
+	}
+	in, _ := AutoNetworks(zones)
+	p.Pairs = nil
+	for i := range in {
+		for j := i + 1; j < len(in); j++ {
+			p.Pairs = append(p.Pairs, MDNSPair{A: in[i], B: in[j]})
+		}
+	}
+	return p
 }
 
 // MDNSFrom reads the saved choice.

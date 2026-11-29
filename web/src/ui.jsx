@@ -523,7 +523,7 @@ function DialogHost() {
       footer={d.kind === 'confirm'
         ? <><Button onClick={() => done(false)}>{d.no}</Button><Button kind={d.danger ? 'danger' : 'primary'} onClick={() => done(true)}>{d.yes}</Button></>
         : <Button kind="primary" onClick={() => done(true)}>OK</Button>}>
-      {String(d.message).split('\n').map((l, i) => <p key={i}>{l}</p>)}
+      {typeof d.message === 'string' ? String(d.message).split('\n').map((l, i) => <p key={i}>{l}</p>) : d.message}
     </Modal>
   );
 }

@@ -456,7 +456,7 @@ func (a *App) lcdPages(cfg lcdConfig, w, h int) (pages [][]string, scr []string)
 			mem := lcdMemory()
 			l2 := "Up " + lcdDur(up)
 			if t := a.cpuTemp(); t > 0 {
-				l2 += fmt.Sprintf(" CPU %dC", t)
+				l2 += fmt.Sprintf(" CPU %d%s", a.tempIn(float64(t)), a.tempUnit())
 			}
 			add(id, "Load "+load+" Mem "+mem, l2)
 		case "alerts":

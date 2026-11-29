@@ -1,0 +1,9 @@
+	context"
+	net/http"
+	net/http/httptest"
+	sync/atomic"
+	testing"
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(||wifelovers.com^\n")) }))
+	id, _ := m.Add(AdGuard DNS filter", ts.URL+"/l.txt", "adblock", 24)
+		ex := m.Explain(wifelovers.com", g)
+		t.Logf(group %d: blocked=%v reason=%s rule=%s lists=%v", g, ex.Blocked, ex.Reason, ex.Rule, ex.Lists)

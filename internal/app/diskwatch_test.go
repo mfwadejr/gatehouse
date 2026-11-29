@@ -123,3 +123,57 @@ func TestDriveWatchStartsDueSelfTests(t *testing.T) {
 		t.Fatalf("tests started: %v", fn.tests)
 	}
 }
+
+// A machine that is switched off at the chosen time does not skip the test for good: once the last
+// start is older than the schedule allows, the test is due as soon as the machine is on.
+func TestSelfTestCatchesUpWhenTheMachineWasOff(t *testing.T) {
+	c := defaultDiskTests()
+	c.Long.On = false
+	wed := time.Date(2026, 11, 25, 10, 0, 0, 0, time.Local) // not a Sunday
+	if got := testDue(c, wed, map[string]string{"short": "2026-11-22"}); got != "" {
+		t.Fatalf("it ran three days ago: %q", got)
+	}
+	if got := testDue(c, wed, map[string]string{"short": "2026-11-08"}); got != "short" {
+		t.Fatalf("it has been over a week: %q", got)
+	}
+	if got := testDue(c, wed, map[string]string{}); got != "" {
+		t.Fatalf("never started and not the day: %q", got)
+	}
+}
+
+// A finished test is dated by when NopeWarden saw it appear; one that was already there when the drive
+// was first read has no date, and says so by counting running time.
+func TestLastSelfTestHasARealDateWhenKnown(t *testing.T) {
+	a := newScopeApp(t)
+	fn := a.Net.(*fakeNet)
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.Local)
+	drive := func(hours int) netd.Drive {
+		return netd.Drive{Name: "sda", Model: "WDC", Kind: "Hard disk", Word: "Healthy", Wear: -1,
+			Test:  &netd.SelfTest{Kind: "Short", Result: "Passed", Hours: hours, RunHours: 470},
+			Lines: []netd.DiskLine{{Label: "Last self-test", Value: "Short: Passed, 19 days of running time ago"}}}
+	}
+	set := func(d netd.Drive) {
+		fn.mu.Lock()
+		fn.disk = netd.DiskReport{Tool: true, Drives: []netd.Drive{d}}
+		fn.mu.Unlock()
+	}
+	line := func() string {
+		for _, l := range a.diskReport(0).Drives[0].Lines {
+			if l.Label == "Last self-test" {
+				return l.Value
+			}
+		}
+		return ""
+	}
+	set(drive(59))
+	a.diskWatch(now)
+	if got := line(); !strings.Contains(got, "of running time ago") {
+		t.Fatalf("first reading: a test that was already there has no date: %q", got)
+	}
+	set(drive(521)) // a new test appears while NopeWarden is watching
+	a.diskWatch(now.Add(15 * time.Minute))
+	got := line()
+	if strings.Contains(got, "running time") || !strings.Contains(got, "ago") {
+		t.Fatalf("a test seen finishing is dated by the calendar: %q", got)
+	}
+}

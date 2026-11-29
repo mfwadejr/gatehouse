@@ -122,3 +122,62 @@ func TestTerminalIsOffUntilSwitchedOnAndAsksAgainAfterFifteenMinutes(t *testing.
 		t.Fatal("opened after being switched off")
 	}
 }
+
+// Every open terminal can be seen, whoever opened it, and any of them can be closed by hand. A terminal
+// whose page went away closes after a short wait, unless the page comes back (a reload).
+func TestTerminalSessionsCanBeSeenAndClosed(t *testing.T) {
+	c, fn, _ := siteBoxWith(t, "192.168.1.1/24", nil)
+	if rc, _, raw := c.call("PUT", "/api/term", map[string]any{"enabled": true, "password": "correct horse battery"}); rc != 200 {
+		t.Fatalf("switch on: %d %s", rc, raw)
+	}
+	open := func() string {
+		rc, m, raw := c.call("POST", "/api/term/open", map[string]any{"rows": 24, "cols": 80})
+		if rc != 200 {
+			t.Fatalf("open: %d %s", rc, raw)
+		}
+		return m["id"].(string)
+	}
+	a1, a2 := open(), open()
+	// One was opened before the console last restarted: nobody is recorded as its owner.
+	termOwners.Lock()
+	delete(termOwners.m, a2)
+	termOwners.Unlock()
+	rc, _, raw := c.call("GET", "/api/term/sessions", nil)
+	if rc != 200 || !strings.Contains(string(raw), a1) || !strings.Contains(string(raw), a2) {
+		t.Fatalf("sessions: %d %s", rc, raw)
+	}
+	if !strings.Contains(string(raw), `"mine":true`) || !strings.Contains(string(raw), `"user":""`) {
+		t.Fatalf("who owns what: %s", raw)
+	}
+	// Closing the orphan by hand works even though nobody owns it in this console, and says so in the Logs.
+	if rc, _, raw := c.call("POST", "/api/term/sessions/"+a2+"/close", nil); rc != 200 {
+		t.Fatalf("close: %d %s", rc, raw)
+	}
+	fn.mu.Lock()
+	closed := append([]string(nil), fn.termClosed...)
+	fn.mu.Unlock()
+	if len(closed) != 1 || closed[0] != a2 {
+		t.Fatalf("closed %v", closed)
+	}
+	if rc, _, _ := c.call("POST", "/api/term/sessions/"+a2+"/close", nil); rc == 200 {
+		t.Fatal("closed a session twice")
+	}
+	// The page goes away: after the wait the terminal is closed. A reload before then keeps it.
+	old := termOwners.m[a1]
+	if rc, _, _ := c.call("POST", "/api/term/"+a1+"/leave", nil); rc != 200 {
+		t.Fatal("leave")
+	}
+	termOwners.Lock()
+	if termOwners.m[a1].leaveAt.IsZero() || old.leaveAt.After(termOwners.m[a1].leaveAt) {
+		termOwners.Unlock()
+		t.Fatal("leave was not recorded")
+	}
+	termOwners.Unlock()
+	c.call("GET", "/api/term/"+a1+"/out?since=0", nil) // the page is back
+	termOwners.Lock()
+	back := termOwners.m[a1].leaveAt.IsZero()
+	termOwners.Unlock()
+	if !back {
+		t.Fatal("a reload did not keep the terminal")
+	}
+}

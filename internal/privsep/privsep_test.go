@@ -222,6 +222,9 @@ func TestEveryClientCallIsRouted(t *testing.T) {
 	if err := c.TermResize("t1", 50, 160); err != nil || nc.termSize != [2]int{50, 160} {
 		t.Fatalf("term.resize: %v %v", err, nc.termSize)
 	}
+	if l := c.TermList(); len(l) != 1 || l[0].ID != "t1" || l[0].Idle != 4 {
+		t.Fatalf("term.list: %+v", l)
+	}
 	if sum, err := c.TermClose("t1"); err != nil || sum.BytesOut != 9 {
 		t.Fatalf("term.close: %+v %v", sum, err)
 	}
@@ -264,6 +267,9 @@ func (f *fakeNetCtl) ThreatInstallPreview() (netd.ThreatPreview, error) {
 func (f *fakeNetCtl) ThreatInstallStart() error            { return nil }
 func (f *fakeNetCtl) ThreatRemove() error                  { return nil }
 func (f *fakeNetCtl) HwLoad() []string                     { return nil }
+func (f *fakeNetCtl) FanTestStart() error                  { return nil }
+func (f *fakeNetCtl) FanTestState() netd.FanTestStatus     { return netd.FanTestStatus{Done: true} }
+func (f *fakeNetCtl) FanTestAbort()                        {}
 func (f *fakeNetCtl) LCDStatus() netd.LCDInfo              { return netd.LCDInfo{Installed: true, State: "idle"} }
 func (f *fakeNetCtl) LCDDetect() (netd.LCDFacts, error)    { return netd.LCDFacts{Vendor: "Test"}, nil }
 func (f *fakeNetCtl) LCDInstallStart() error               { return nil }
@@ -298,6 +304,9 @@ func (f *fakeNetCtl) TermWrite(id string, data []byte) error { f.termIn = string
 func (f *fakeNetCtl) TermResize(id string, rows, cols int) error {
 	f.termSize = [2]int{rows, cols}
 	return nil
+}
+func (f *fakeNetCtl) TermList() []netd.TermInfo {
+	return []netd.TermInfo{{ID: "t1", Started: 100, Idle: 4}}
 }
 func (f *fakeNetCtl) TermClose(id string) (netd.TermSummary, error) {
 	return netd.TermSummary{Seconds: 3, BytesIn: 5, BytesOut: 9}, nil

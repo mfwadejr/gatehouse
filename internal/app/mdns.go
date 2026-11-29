@@ -29,7 +29,8 @@ var discoveryKinds = []struct {
 }
 
 type mdnsStored struct {
-	Pairs []fw.MDNSPair `json:"pairs"`
+	Mode  string        `json:"mode"`  // off (the default), auto, custom
+	Pairs []fw.MDNSPair `json:"pairs"` // the person's own pairs, kept when another mode is chosen
 	Kinds []string      `json:"kinds"` // empty means everything
 }
 
@@ -40,6 +41,12 @@ func (a *App) mdnsStored() mdnsStored {
 	}
 	if s.Pairs == nil {
 		s.Pairs = []fw.MDNSPair{}
+	}
+	if s.Mode == "" { // saved before there was a mode: pairs mean Custom, none mean Off
+		s.Mode = "off"
+		if len(s.Pairs) > 0 {
+			s.Mode = "custom"
+		}
 	}
 	if s.Kinds == nil {
 		s.Kinds = []string{}
@@ -66,6 +73,10 @@ func (a *App) mdnsApply() {
 		return
 	}
 	st := a.mdnsStored()
+	pairsNow := fw.MDNSFrom(a.Config).Effective(m.Zones).Pairs
+	if st.Mode == "off" {
+		pairsNow = nil
+	}
 	byName := map[string][]string{}
 	for _, z := range m.Zones {
 		if z.Kind != fw.KindWan {
@@ -73,7 +84,7 @@ func (a *App) mdnsApply() {
 		}
 	}
 	var pairs [][2][]string
-	for _, p := range st.Pairs {
+	for _, p := range pairsNow {
 		x, y := byName[strings.ToLower(p.A)], byName[strings.ToLower(p.B)]
 		if len(x) > 0 && len(y) > 0 {
 			pairs = append(pairs, [2][]string{x, y})
@@ -108,7 +119,17 @@ func (a *App) registerDiscoveryRoutes() {
 			}
 		}
 		st := a.mdnsStored()
-		api.JSON(w, 200, map[string]any{"pairs": st.Pairs, "kinds": st.Kinds, "networks": names, "catalog": discoveryKinds})
+		var in, out []string
+		if m, err := fw.Load(a.Config); err == nil {
+			in, out = fw.AutoNetworks(m.Zones)
+		}
+		if in == nil {
+			in = []string{}
+		}
+		if out == nil {
+			out = []string{}
+		}
+		api.JSON(w, 200, map[string]any{"mode": st.Mode, "pairs": st.Pairs, "kinds": st.Kinds, "networks": names, "catalog": discoveryKinds, "auto_in": in, "auto_out": out})
 	})
 	s.HandleAdmin("PUT /api/fw/discovery", func(w http.ResponseWriter, r *http.Request, c *api.Ctx) {
 		var in mdnsStored
@@ -122,7 +143,17 @@ func (a *App) registerDiscoveryRoutes() {
 				valid[strings.ToLower(z.Name)] = z.Name
 			}
 		}
-		out := mdnsStored{Pairs: []fw.MDNSPair{}, Kinds: []string{}}
+		if in.Mode == "" { // an older client: pairs mean Custom, none mean Off
+			in.Mode = "off"
+			if len(in.Pairs) > 0 {
+				in.Mode = "custom"
+			}
+		}
+		if in.Mode != "off" && in.Mode != "auto" && in.Mode != "custom" {
+			fail(w, errors.New("choose Off, Auto or Custom"))
+			return
+		}
+		out := mdnsStored{Mode: in.Mode, Pairs: []fw.MDNSPair{}, Kinds: []string{}}
 		seen := map[string]bool{}
 		for _, p := range in.Pairs {
 			x, okx := valid[strings.ToLower(p.A)]
@@ -159,7 +190,14 @@ func (a *App) registerDiscoveryRoutes() {
 		raw, _ := json.Marshal(out)
 		a.Config.SetSetting("fw.mdns_ui", string(raw))
 		// The firewall reads the pairs from fw.mdns; the services list is the reflector's own.
-		pb, _ := json.Marshal(fw.MDNSPolicy{Pairs: out.Pairs})
+		pol := fw.MDNSPolicy{}
+		switch out.Mode {
+		case "custom":
+			pol.Pairs = out.Pairs
+		case "auto":
+			pol.Auto = true
+		}
+		pb, _ := json.Marshal(pol)
 		a.Config.SetSetting("fw.mdns", string(pb))
 		if _, err := fw.Load(a.Config); err != nil {
 			fail(w, err)

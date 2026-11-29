@@ -238,7 +238,7 @@ func (a *App) registerRoutes() {
 			fail(w, errBadID)
 			return
 		}
-		api.JSON(w, 200, a.Lists.Explain(d, g))
+		api.JSON(w, 200, a.Lists.ExplainProfiles(d, g))
 	})
 	s.Handle("GET /api/dns/groups", func(w http.ResponseWriter, r *http.Request, c *api.Ctx) {
 		g, err := a.Lists.Groups()

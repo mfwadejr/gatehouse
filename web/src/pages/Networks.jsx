@@ -10,7 +10,7 @@ import AddNetwork from '../AddNetwork.jsx';
 import NetworkEditor from '../NetworkEditor.jsx';
 import { ScopeForm } from './DHCP.jsx';
 import { usePortWatch } from './Internet.jsx';
-import { Button, Card, Empty, Field, Input, Modal, Note, Page, Pill, Select, ToggleRow, useAction, useToast, confirmBox, usePortNames } from '../ui.jsx';
+import { Button, Card, Empty, Field, Input, Modal, Note, Page, Pill, Segmented, Select, ToggleRow, useAction, useToast, confirmBox, usePortNames } from '../ui.jsx';
 
 // The one place for your own networks: what they are, where they plug in, who is on them, and how
 // they get addresses. Adding one is one form. The internet connection itself is on the Internet page.
@@ -64,6 +64,52 @@ function dhcpText(s) {
   return `DHCP ${s.range_start} – ${s.range_end}`;
 }
 
+// Every network on one line, to compare them at a glance: whether the cable is up, the VLAN, the
+// address, how addresses are handed out, how many are in use, and which ports it uses. Sorted by VLAN ID
+// (a network with no VLAN first). A row opens the same edit dialog as the cards.
+const dhcpMode = (s) => (!s ? 'Not set up' : !s.enabled ? 'Off' : s.mode === 'serve' ? 'Server' : s.mode === 'relay' ? 'Relay' : 'Off');
+
+function NetworksTable({ nets, ifs, ports, util, pn, onOpen }) {
+  const link = (i) => {
+    if (!i.enabled) return 'off';
+    const port = i.kind === 'vlan' ? i.parent : i.name;
+    const p = (ports || []).find((x) => x.name === port);
+    return p ? (p.link ? 'good' : 'bad') : 'off';
+  };
+  const rows = [...nets].sort((a, b) => (a.iface.vlan || 0) - (b.iface.vlan || 0) || a.title.localeCompare(b.title));
+  const portsOf = (n) => {
+    const same = n.iface.zone_id ? (ifs || []).filter((x) => x.zone_id === n.iface.zone_id) : [n.iface];
+    const names = [...new Set(same.map((x) => (x.kind === 'vlan' ? x.parent : x.name)))];
+    return names.map((x) => pn(x)).join(', ');
+  };
+  return (
+    <div className="tablewrap">
+      <table className="table nettable">
+        <thead><tr><th aria-label="Link"></th><th>Name</th><th>VLAN</th><th>Address</th><th>DHCP</th><th className="r">Addresses used</th><th className="r">Available</th><th>Ports</th></tr></thead>
+        <tbody>
+          {rows.map((n) => {
+            const u = n.scope ? (util || []).find((x) => x.scope_id === n.scope.id) : null;
+            const serving = n.scope?.enabled && n.scope?.mode === 'serve' && u;
+            const state = link(n.iface);
+            return (
+              <tr key={n.iface.id} className="rowclick" onClick={() => onOpen(n)}>
+                <td><span className={`dot ${state === 'good' ? '' : state}`} title={state === 'good' ? 'Cable connected' : state === 'bad' ? 'No cable' : 'Off or not a cable'} /></td>
+                <td><button type="button" className="linkbtn" onClick={(e) => { e.stopPropagation(); onOpen(n); }}>{n.title}</button>{!n.iface.enabled && <> <Pill>Off</Pill></>}</td>
+                <td className="mono">{n.iface.kind === 'vlan' ? n.iface.vlan : '—'}</td>
+                <td className="mono">{n.iface.ipv4 || '—'}</td>
+                <td>{dhcpMode(n.scope)}</td>
+                <td className="r">{serving ? `${u.active} of ${u.size}` : '—'}</td>
+                <td className="r">{serving ? Math.max(0, u.size - u.active) : '—'}</td>
+                <td>{portsOf(n)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function Networks({ me }) {
   const { data: ifs, reload: ri } = useData('/api/net/interfaces', { topics: ['net.status'] });
   const { data: zones } = useData('/api/fw/zones', { topics: ['fw.status'] });
@@ -73,6 +119,9 @@ export default function Networks({ me }) {
   const { data: fwo, reload: rfw } = useData('/api/fw/overview', { topics: ['fw.status'] });
   const { data: alerts } = useData('/api/dhcp/alerts', { topics: ['dhcp.alerts'] });
   const { ports, reload: rp } = usePortWatch(false);
+  const { data: util } = useData('/api/dhcp/utilisation', { topics: ['dhcp.utilisation', 'dhcp.leases'], every: 15000 });
+  const [view, setViewState] = useState(() => { try { return localStorage.getItem('nw.networks.view') === 'cards' ? 'cards' : 'table'; } catch { return 'table'; } });
+  const setView = (v) => { setViewState(v); try { localStorage.setItem('nw.networks.view', v); } catch { /* ignore */ } };
   const pn = usePortNames();
   const [adding, setAdding] = useState(false);
   const [traffic, setTraffic] = useState('');
@@ -102,7 +151,7 @@ export default function Networks({ me }) {
       ))}
       {ifs && <NetworkLayout nets={nets} zones={zones} scopes={scopes} onOpen={(n) => setEdit(n)} />}
       <WhatChanged match={/network|bridge|port|vlan|dhcp|wan|vpn|tunnel|link/i} page="networks" />
-      <Card title="Your networks" desc="Each one is separate. What it can reach is decided on the Firewall page.">
+      <Card title="Your networks" desc="Each one is separate. What it can reach is decided on the Firewall page." actions={nets.length > 0 && <Segmented value={view} onChange={setView} options={[{ value: 'table', label: 'Table' }, { value: 'cards', label: 'Cards' }]} />}>
         {!ifs ? null : !nets.length ? (
           <Empty>
             <div className="stack" style={{ alignItems: 'center' }}>
@@ -110,6 +159,8 @@ export default function Networks({ me }) {
               <Button kind="primary" icon="plus" onClick={() => setAdding(true)}>Add a network</Button>
             </div>
           </Empty>
+        ) : view === 'table' ? (
+          <NetworksTable nets={nets} ifs={ifs} ports={ports} util={util} pn={pn} onOpen={(n) => setEdit(n)} />
         ) : (
           <div className="list">
             {nets.map((n) => (
@@ -123,7 +174,7 @@ export default function Networks({ me }) {
                   {n.zone && <Button small onClick={() => setTraffic(traffic === n.zone ? '' : n.zone)}>{traffic === n.zone ? 'Hide traffic' : 'Traffic'}</Button>}
                   <Button small onClick={() => setDhcp(n.scope || newScope(n))}>DHCP</Button>
                   <Button small icon="edit" onClick={() => setEdit(n)}>Edit</Button>
-                  <Button small kind="danger" icon="trash" onClick={async () => { if (await confirmRemoval(`/api/net/interfaces/${n.iface.id}/removal`, `Remove ${n.title}? Devices on it will lose their connection.`)) run(() => del(`/api/net/interfaces/${n.iface.id}`)).then(all); }}>Remove</Button>
+                  <Button small kind="danger" icon="trash" onClick={async () => { if (await confirmRemoval(`/api/net/interfaces/${n.iface.id}/removal`, `Remove ${n.title}? Devices on it will lose their connection.`, { name: n.title })) run(() => del(`/api/net/interfaces/${n.iface.id}`)).then(all); }}>Remove</Button>
                 </div>
               </div>
             ))}

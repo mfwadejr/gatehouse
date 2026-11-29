@@ -128,7 +128,7 @@ function Networks({ ov, presets, reload }) {
                 <div className="meta">{z.ifaces?.length ? z.ifaces.map(pn).join(', ') : 'Not attached to a port, so nothing is on it. Remove it if you no longer need it.'}</div>
               </div>
               <div className="actions"><Button small icon="edit" onClick={() => setEdit(z)}>Edit</Button>
-                <Button small kind="danger" icon="trash" onClick={async () => await confirmRemoval(`/api/fw/zones/${z.id}/removal`, `Remove ${z.name}?`, { zoneRemoval: true }) && run(() => del(`/api/fw/zones/${z.id}`)).then(reload)}>Remove</Button></div>
+                <Button small kind="danger" icon="trash" onClick={async () => await confirmRemoval(`/api/fw/zones/${z.id}/removal`, `Remove ${z.name}?`, { zoneRemoval: true, name: z.name }) && run(() => del(`/api/fw/zones/${z.id}`)).then(reload)}>Remove</Button></div>
             </div>
           ))}
           <InternetRow ov={ov} />

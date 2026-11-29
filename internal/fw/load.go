@@ -259,7 +259,7 @@ func Load(db Queryer) (*Model, error) {
 	m.Rules = append(m.Rules, CountryRules(m.Zones, CountryPolicyFrom(db))...)
 
 	m.Routes, _ = RouteSpecs(db)
-	m.MDNS = mdnsIfaces(m.Zones, MDNSFrom(db))
+	m.MDNS = mdnsIfaces(m.Zones, MDNSFrom(db).Effective(m.Zones))
 	m.Speed = loadSpeedRules(db, m.Zones, setting(db, "speed.on", "1") == "1")
 
 	m.Now = time.Now()

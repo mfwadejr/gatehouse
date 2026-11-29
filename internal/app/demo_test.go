@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"testing"
@@ -122,12 +123,31 @@ func TestDemoConsole(t *testing.T) {
 	for d, f := range map[string]map[string]string{
 		"hwmon0": {"name": "acpitz", "temp1_input": "27800"},
 		"hwmon1": {"name": "coretemp", "temp1_input": "31000", "temp1_label": "Package id 0", "temp1_max": "80000", "temp1_crit": "100000"},
-		"hwmon2": {"name": "w83627dhg", "temp1_input": "31500", "fan1_input": "2850", "fan2_input": "3010"},
+		"hwmon2": {"name": "w83627dhg", "temp1_input": "31500", "temp2_input": "30500", "temp3_input": "29500", "fan1_input": "5625", "fan2_input": "5625", "fan4_input": "5113", "fan3_input": "0",
+			"pwm1": "130", "pwm1_enable": "2", "pwm2": "130", "pwm2_enable": "2", "pwm4": "130", "pwm4_enable": "2"},
 	} {
 		os.MkdirAll(hw+"/"+d, 0o755)
 		for n, v := range f {
 			os.WriteFile(hw+"/"+d+"/"+n, []byte(v+"\n"), 0o644)
 		}
+	}
+	// A fan test made a week ago, so the Hardware card has a result to show.
+	{
+		pt := func(v ...float64) []netd.FanPoint {
+			out := make([]netd.FanPoint, len(v))
+			for i, x := range v {
+				out[i] = netd.FanPoint{Pct: []int{6, 25, 50, 75, 100}[i], Raw: x}
+			}
+			return out
+		}
+		tr := hwTestSaved{At: time.Now().Add(-7 * 24 * time.Hour).Unix(), Fans: []hwTestFan{
+			{Key: "w83627dhg:fan1", Name: "Fan 1", Points: pt(2000, 3600, 5600, 7400, 9000), Verdict: "Responds normally", Tone: "good"},
+			{Key: "w83627dhg:fan2", Name: "Fan 2", Points: pt(2100, 3700, 5600, 7500, 9100), Verdict: "Responds normally", Tone: "good"},
+			{Key: "w83627dhg:fan4", Name: "Fan 4", Points: pt(1800, 3300, 5100, 6800, 8300), Verdict: "Responds normally", Tone: "good"},
+		}}
+		b, _ := json.Marshal(tr)
+		c.app.Config.SetSetting(hwSetTest, string(b))
+		c.app.hwLoadSaved()
 	}
 	fn.mu.Lock() // a front panel display, so its screen has something to show
 	fn.lcd = netd.LCDInfo{Installed: true, Drivers: []string{"CFontz633", "hd44780", "sdeclcd"}}

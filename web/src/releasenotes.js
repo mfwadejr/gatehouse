@@ -1,6 +1,22 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.83',
+    title: 'Fan states and a fan test, the blocking check fixed, and a tidier Networks page',
+    items: [
+      'Fans: no speed in rpm is shown anywhere now, because the figure a board gives can be off by a factor. Each fan is Operational, Degraded or Failed, with how fast the board is running it (running at 51 %). A fan is judged against its own normal at the same speed, learned over the first ten minutes and kept across restarts. Degraded means well below its own normal for a couple of minutes; Failed means the board asks for speed and the fan reads zero. A fan that is not fitted is not shown, and nothing is decided in the first minutes after a restart. The Logs say so once when a fan slows or fails.',
+      'Settings, General, Hardware: Test the fans runs every fan from the board\'s lowest speed up to full speed for about a minute, watching the processor every second (it stops by itself if the processor warms), then gives the fans back to the board. The result for each fan (responds normally, stalls at low speed, slower than last time) shows on the card and sets what is normal for that fan straight away. If the box restarts in the middle, the fans are put back on the next start.',
+      'Temperatures can be shown in Celsius or Fahrenheit (Settings, General, Hardware). One setting for the whole box: the tile, the card and its limits, the front panel display and the Logs follow it. The card shows the processor and the hottest board sensor, the rest under Show all sensors, and the board sensors are numbered in order.',
+      'The Overview tile and the Settings card now draw from the same words, so they always agree. The Processor reads 2 % · 2 cores, then 2 % when narrow (the cryptic 2c is gone).',
+      'DNS, Why is this blocked?: it now checks every profile, says which profiles block the name and by which list (Blocked for profile (Default) by AdGuard DNS filter: wifelovers.com), can be pointed at one profile, and never says no list contains a name that a list holds: it says the profile does not use that list. Logs rows say the same.',
+      'Removing a network: the box shows the network name in bold, how many devices are on it, and one line for each thing that goes with it.',
+      'Firewall, Devices finding each other: Off, Auto or Custom. Off stays the default. Auto pairs your trusted and private networks with each other, leaves guest and isolated networks out, and follows networks as they are added or removed.',
+      'Networks: a table of every network (link, name, VLAN, address, DHCP, addresses used, available, ports), sorted by VLAN, with a switch back to the cards. A row opens the edit dialog.',
+      'Terminal: every open terminal is listed with who opened it, from where and how long ago, and any of them can be closed by hand (the Logs say who closed whose). A reload reconnects to your terminal; leaving the page or closing the tab closes it.',
+      'Drive health: a self-test that is running is now shown, with how much is left, and the Run buttons wait. A refused start says what is wrong in plain words. The last self-test is dated by when NopeWarden saw it finish, and says running time when it did not (a drive only counts the hours it is powered on). A machine that was off at the chosen time now catches up on the schedule instead of skipping the test.',
+    ],
+  },
+  {
     version: '0.9.4.82',
     title: 'Cooling on the This machine tile',
     items: [

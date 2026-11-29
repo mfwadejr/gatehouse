@@ -8,6 +8,7 @@ import { Chart, fmtBits, fmtBytes } from '../charts.jsx';
 import { linkMeasure, linkState } from '../linkstate.js';
 import { PRESET_KEY } from './Logs.jsx';
 import { WhatsNewCard } from '../whatsnew.jsx';
+import { FanWord, coolingLine, fmtTemp, toUnit } from '../hardware.jsx';
 import { morningSummary } from '../morning.js';
 import { SNOOZES, pageLabel, useAttention, useAttentionChoices } from '../attention.jsx';
 
@@ -529,9 +530,10 @@ function HappenedCard({ items }) {
 
 const upText = (s) => { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`; };
 
-// A fan, drawn as a fan: it turns faster when the fan does and stands still when it has stopped.
-function FanIcon({ rpm, tone }) {
-  const dur = rpm > 0 ? Math.max(0.5, Math.min(2.4, 2.4 - rpm / 2500)) : 0;
+// A fan, drawn as a fan: it turns faster when the board asks for more, slowly when it is degraded, and
+// stands still when it has failed or the board has it off.
+function FanIcon({ pct, state, tone }) {
+  const dur = state === 'failed' || pct === 0 ? 0 : state === 'degraded' ? 3.2 : pct > 0 ? Math.max(0.5, 2.4 - (pct / 100) * 1.9) : 1.6;
   return (
     <svg className={`fanicon ${tone}`} viewBox="0 0 48 48" aria-hidden="true">
       <circle cx="24" cy="24" r="22" fill="none" stroke="currentColor" strokeOpacity=".35" strokeWidth="2" />
@@ -558,23 +560,22 @@ function MachineCard({ sys, upd }) {
   );
   const pct = (v) => `${Math.round(v || 0)} %`;
   const forms = (v, used, total, unit) => (total ? [`${pct(v)} · ${gb(used || 0)} of ${gb(total)} ${unit}`, `${pct(v)} · ${gb(used || 0)}/${gb(total)} ${unit}`, pct(v)] : [pct(v), pct(v), pct(v)]);
-  const cpuForms = sys?.cores ? [`${pct(sys.cpu)} · ${sys.cores} core${sys.cores === 1 ? '' : 's'}`, `${pct(sys.cpu)} · ${sys.cores}c`, pct(sys.cpu)] : [pct(sys?.cpu), pct(sys?.cpu), pct(sys?.cpu)];
-  const loadTip = sys?.cores ? `Load average: ${sys.load1?.toFixed(2)} (1 min) · ${sys.load5?.toFixed(2)} (5 min) · ${sys.load15?.toFixed(2)} (15 min). Around ${sys.cores} or less is comfortable.` : undefined;
+  const cpuForms = sys?.cores ? [`${pct(sys.cpu)} · ${sys.cores} core${sys.cores === 1 ? '' : 's'}`, pct(sys.cpu), pct(sys.cpu)] : [pct(sys?.cpu), pct(sys?.cpu), pct(sys?.cpu)];
+  const loadTip = sys?.cores ? `${sys.cores} core${sys.cores === 1 ? '' : 's'}. Load average: ${sys.load1?.toFixed(2)} (1 min) · ${sys.load5?.toFixed(2)} (5 min) · ${sys.load15?.toFixed(2)} (15 min). Around ${sys.cores} or less is comfortable.` : undefined;
   const cpu = (hw?.temps || []).find((t) => t.kind === 'cpu');
   const temp = cpu ? cpu.c : sys?.temp;
   const high = cpu ? cpu.high : 80;
+  const unit = hw?.unit || 'C';
   const tstate = !(temp > 0) ? '' : temp >= high ? 'hot' : temp >= high - 10 ? 'warm' : 'ok';
   const fans = hw?.has_fans ? hw.fans || [] : null;
-  const stopped = (fans || []).filter((f) => f.state === 'stopped');
-  const trouble = stopped.length > 0 || tstate === 'warm' || tstate === 'hot';
   const tempBlock = temp > 0 && (
-    <div key="Temperature" className="gauge" title={`Warm from ${Math.round(high - 10)} °C, hot from ${Math.round(high)} °C`}>
-      <div className="gaugehead small"><span>Temperature</span><b>{Math.round(temp)} °C</b></div>
+    <div key="Temperature" className="gauge" title={`Warm from ${fmtTemp(high - 10, unit)}, hot from ${fmtTemp(high, unit)}`}>
+      <div className="gaugehead small"><span>Temperature</span><b>{fmtTemp(temp, unit)}</b></div>
       <div className="tempwrap">
         <div className="bar"><i className={{ ok: 't-ok', warm: 't-warm', hot: 't-hot' }[tstate]} style={{ width: `${Math.min(100, (temp / 100) * 100)}%` }} /></div>
         <span className="tick" style={{ left: `${high - 10}%` }} /><span className="tick hi" style={{ left: `${high}%` }} />
       </div>
-      <div className="tempcap small muted"><span>cool</span><span>warm {Math.round(high - 10)} · hot {Math.round(high)}</span></div>
+      <div className="tempcap small muted"><span>cool</span><span>warm {toUnit(high - 10, unit)} · hot {toUnit(high, unit)}</span></div>
     </div>
   );
   return (
@@ -596,18 +597,18 @@ function MachineCard({ sys, upd }) {
               <h3 className="coolhead small muted">Cooling</h3>
               <div className="fanrow">
                 {fans.map((f) => (
-                  <div className={`fan ${f.state}`} key={f.name}>
-                    <FanIcon rpm={f.rpm} tone={f.state === 'stopped' ? 'bad' : tstate === 'hot' || tstate === 'warm' ? 'warm' : 'ok'} />
-                    <div><b>{f.state === 'stopped' ? `${f.name} stopped` : f.name}</b><div className="small muted">{f.state === 'stopped' ? 'was turning · check it' : `turning · ${f.rpm.toLocaleString()} rpm`}</div></div>
+                  <div className={`fan ${f.state}`} key={f.key}>
+                    <FanIcon pct={f.pct} state={f.state} tone={f.tone === 'bad' ? 'bad' : f.tone === 'warn' ? 'warm' : tstate === 'hot' || tstate === 'warm' ? 'warm' : 'ok'} />
+                    <div><b>{f.name}</b><div className="small muted"><FanWord fan={f} /> · {f.line}</div></div>
                   </div>
                 ))}
                 {!fans.length && <span className="small muted">No fan on this board is reporting a speed.</span>}
               </div>
             </>
           )}
-          {temp > 0 && (
-            <div className="coolsum"><Pill tone={trouble ? 'bad' : 'good'}>{trouble ? 'Check cooling' : fans?.length ? 'Cooling is fine' : 'Cool'}</Pill>
-              <span className="small muted">Processor {Math.round(temp)} °C{fans?.length ? `, ${fans.filter((f) => f.state === 'turning').length} of ${fans.length} fan${fans.length === 1 ? '' : 's'} turning` : ''}{tstate === 'warm' || tstate === 'hot' ? ', running warm' : ''}</span></div>
+          {hw?.cooling && (
+            <div className="coolsum"><Pill tone={hw.cooling.tone}>{hw.cooling.word}</Pill>
+              <span className="small muted">{coolingLine(hw)}{hw.learning ? ' · still learning what is normal for each fan' : ''}</span></div>
           )}
         </div>
       )}

@@ -64,9 +64,10 @@ func (a *App) dnsRecent(w http.ResponseWriter, r *http.Request, c *api.Ctx) {
 	}
 	rows, _ := a.QLog.Search(dnssrv.Filter{Limit: limit, HideHealth: true})
 	out := make([]dnssrv.LogEntry, 0, len(rows))
+	names := a.profileNames()
 	for _, row := range rows {
 		e := row.LogEntry
-		e.Why = dnsItem(row).Why
+		e.Why = dnsItem(row, a.profileOf(names, e.Client)).Why
 		out = append(out, e)
 	}
 	api.JSON(w, 200, map[string]any{"items": out, "last_minute": a.QLog.CountVisible(time.Now().Add(-time.Minute).Unix())})

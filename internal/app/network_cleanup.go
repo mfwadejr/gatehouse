@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"strings"
 
 	"nopewarden/internal/api"
@@ -38,6 +39,43 @@ type removalImpact struct {
 	Kept       string         `json:"kept,omitempty"`   // why the firewall network stays, in plain words
 	Refuse     string         `json:"refuse,omitempty"` // why this cannot be removed yet, in plain words (nothing is changed)
 	Blocks     []string       `json:"blocks,omitempty"` // blocks that apply to this network and will lose it
+	Devices    int            `json:"devices"`          // known devices whose address is in the network
+	DevicesOn  int            `json:"devices_online"`   // of those, the ones online now
+}
+
+// countDevices fills in how many devices are on the network being removed.
+func (a *App) countDevices(imp *removalImpact) {
+	if a.Devices == nil {
+		return
+	}
+	var nets []netip.Prefix
+	for _, s := range imp.Scopes {
+		if p, err := netip.ParsePrefix(s.Subnet); err == nil {
+			nets = append(nets, p)
+		}
+	}
+	if len(nets) == 0 {
+		return
+	}
+	list, err := a.Devices.List()
+	if err != nil {
+		return
+	}
+	for _, d := range list {
+		ip, err := netip.ParseAddr(d.IP)
+		if err != nil {
+			continue
+		}
+		for _, p := range nets {
+			if p.Contains(ip) {
+				imp.Devices++
+				if d.Online {
+					imp.DevicesOn++
+				}
+				break
+			}
+		}
+	}
 }
 
 func scopesWhere(q sqlq, where string, args ...any) []removalScope {
@@ -160,6 +198,7 @@ func (a *App) networkCleanupRoutes(s *api.Server) {
 		if imp.RemoveZone {
 			imp.Blocks = a.blocksUsing("network", imp.Zone)
 		}
+		a.countDevices(imp)
 		api.JSON(w, 200, imp)
 	})
 	s.Handle("GET /api/fw/zones/{id}/removal", func(w http.ResponseWriter, r *http.Request, c *api.Ctx) {
@@ -174,6 +213,7 @@ func (a *App) networkCleanupRoutes(s *api.Server) {
 			return
 		}
 		imp.Blocks = a.blocksUsing("network", imp.Zone)
+		a.countDevices(imp)
 		api.JSON(w, 200, imp)
 	})
 }

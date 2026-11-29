@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"nopewarden/internal/api"
@@ -20,6 +21,9 @@ import (
 // also asked to run their own self-tests on a schedule.
 
 const diskWatchEvery = 15 * time.Minute
+
+// diskTestMu serialises asking a drive to start a self-test.
+var diskTestMu sync.Mutex
 
 // The counters that should never go up. Wear is shown but is expected to rise.
 var diskWatched = []struct{ key, one, many string }{
@@ -73,7 +77,21 @@ func (a *App) diskTests() diskTests {
 func testDue(c diskTests, now time.Time, ran map[string]string) string {
 	today := now.Format("2006-01-02")
 	due := func(w diskTestWhen, kind string) bool {
-		if !w.On || int(now.Weekday()) != w.Day || ran[kind] == today {
+		if !w.On || ran[kind] == today {
+			return false
+		}
+		// A machine that is switched off at the chosen time would otherwise skip the test for good: when
+		// the last start was longer ago than the schedule allows, the test is due as soon as it is on.
+		if last, err := time.ParseInLocation("2006-01-02", ran[kind], now.Location()); err == nil {
+			allow := 8 * 24 * time.Hour
+			if w.Every == "month" {
+				allow = 35 * 24 * time.Hour
+			}
+			if now.Sub(last) > allow {
+				return true
+			}
+		}
+		if int(now.Weekday()) != w.Day {
 			return false
 		}
 		if w.Every == "month" && now.Day() > 7 {
@@ -99,6 +117,16 @@ type diskState struct {
 	Raised map[string]int64  `json:"raised"` // what was last told, by key, so one thing is told once
 	Ran    map[string]string `json:"ran"`    // self-test kind -> date it last started
 	Miss   map[string]int    `json:"miss"`   // drive name -> readings in a row without it
+	// Tests is the newest finished self-test seen on each drive and when it was first seen. A drive
+	// counts only the hours it is powered on, so on a machine that is switched off now and then that
+	// is not a date; the time NopeWarden first saw the test is.
+	Tests map[string]testSeen `json:"tests"`
+}
+
+type testSeen struct {
+	Hours int    `json:"hours"`
+	Kind  string `json:"kind"`
+	At    int64  `json:"at"` // 0 when the test was already there the first time the drive was read
 }
 
 func (a *App) diskState() diskState {
@@ -122,6 +150,9 @@ func (a *App) diskState() diskState {
 	}
 	if s.Miss == nil {
 		s.Miss = map[string]int{}
+	}
+	if s.Tests == nil {
+		s.Tests = map[string]testSeen{}
 	}
 	return s
 }
@@ -223,6 +254,23 @@ func (a *App) annotateDisks(rep netd.DiskReport, now time.Time) netd.DiskReport 
 				d.Trend = append(d.Trend, trendLine(w.key, cur-base, since))
 			}
 		}
+		// A finished test is dated by when it was first seen, when that is known, and otherwise by the
+		// drive's running time, said as such.
+		if d.Test != nil && !d.Test.Running {
+			t := *d.Test
+			if seen, ok := st.Tests[d.Name]; ok && seen.Hours == t.Hours && seen.Kind == t.Kind && seen.At > 0 {
+				t.At = seen.At
+				for k := range d.Lines {
+					if d.Lines[k].Label == "Last self-test" {
+						lines := append([]netd.DiskLine(nil), d.Lines...)
+						lines[k] = netd.DiskLine{Label: "Last self-test", Value: t.Kind + ": " + t.Result + ", " + agoWord(now.Sub(time.Unix(seen.At, 0)))}
+						d.Lines = lines
+						break
+					}
+				}
+			}
+			d.Test = &t
+		}
 		raise := func(level, why string) {
 			rank := map[string]int{"": 0, "info": 1, "warn": 2, "bad": 3}
 			if rank[level] > rank[d.Level] {
@@ -288,6 +336,15 @@ func (a *App) diskWatch(now time.Time) {
 		}
 		delete(st.Gone, d.Name)
 		delete(st.Miss, d.Name)
+		if d.Test != nil && !d.Test.Running {
+			if seen, ok := st.Tests[d.Name]; !ok || seen.Hours != d.Test.Hours || seen.Kind != d.Test.Kind {
+				rec := testSeen{Hours: d.Test.Hours, Kind: d.Test.Kind}
+				if ok {
+					rec.At = now.Unix() // seen to appear: it finished within the last reading
+				}
+				st.Tests[d.Name] = rec
+			}
+		}
 		if d.Kind == "Virtual disk" || d.Word == "Not reported" {
 			continue
 		}
@@ -343,10 +400,13 @@ func (a *App) diskWatch(now time.Time) {
 	if kind := testDue(a.diskTests(), now, st.Ran); kind != "" && rep.Tool {
 		st.Ran[kind] = now.Format("2006-01-02")
 		for _, d := range real {
-			if d.Word == "Not reported" || (d.Test != nil && d.Test.Running) {
+			if d.Word == "Not reported" || d.Testing || (d.Test != nil && d.Test.Running) {
 				continue
 			}
-			if err := a.Net.DiskSelfTest(d.Name, kind); err != nil {
+			diskTestMu.Lock()
+			err := a.Net.DiskSelfTest(d.Name, kind)
+			diskTestMu.Unlock()
+			if err != nil {
 				a.event("drives", "warning", "A drive self-test did not start: "+d.Model, err.Error())
 				continue
 			}
@@ -468,7 +528,10 @@ func (a *App) registerDiskWatchRoutes() {
 		if !api.Decode(w, r, &in) {
 			return
 		}
-		if err := a.Net.DiskSelfTest(in.Drive, in.Kind); err != nil {
+		diskTestMu.Lock() // one start at a time, so two clicks never ask the drive twice at once
+		err := a.Net.DiskSelfTest(in.Drive, in.Kind)
+		diskTestMu.Unlock()
+		if err != nil {
 			api.Error(w, 400, err.Error())
 			return
 		}

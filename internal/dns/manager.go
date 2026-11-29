@@ -544,7 +544,21 @@ type Explanation struct {
 	Blocked bool     `json:"blocked"`
 	Reason  string   `json:"reason"` // custom-allow, custom-block, list, none, unfiltered
 	Rule    string   `json:"rule,omitempty"`
-	Lists   []string `json:"lists"` // every enabled list that contains the domain, in or out of the group
+	List    string   `json:"list,omitempty"` // the list that blocks it, when a list does
+	Lists   []string `json:"lists"`          // every enabled list that contains the domain, in or out of the group
+	// Filled by ExplainProfiles: the answer for each profile that was checked, and the sentence to show.
+	Profiles []ProfileVerdict `json:"profiles,omitempty"`
+	Summary  string           `json:"summary,omitempty"`
+}
+
+// ProfileVerdict is the answer for one profile.
+type ProfileVerdict struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Blocked bool   `json:"blocked"`
+	Reason  string `json:"reason"`
+	Rule    string `json:"rule,omitempty"`
+	List    string `json:"list,omitempty"`
 }
 
 // Explain checks a domain for a group and reports which lists contain it.
@@ -574,7 +588,7 @@ func (m *Manager) Explain(domain string, group int64) Explanation {
 		return ex
 	}
 	if i, rule, ok := e.ix.Lookup(d, e.masks[group]); ok {
-		ex.Blocked, ex.Reason, ex.Rule = true, "list", rule
+		ex.Blocked, ex.Reason, ex.Rule, ex.List = true, "list", rule, e.ix.ListName(i)
 		ex.Lists = []string{e.ix.ListName(i)}
 		for _, n := range ex.Lists {
 			_ = n
@@ -722,4 +736,120 @@ func (m *Manager) Names(id int64, q string, limit int) (rows []NameRow, total in
 		}
 	})
 	return rows, total, nil
+}
+
+// nameList reads "A", "A and B", "A, B and C".
+func nameList(l []string) string {
+	switch len(l) {
+	case 0:
+		return ""
+	case 1:
+		return l[0]
+	}
+	return strings.Join(l[:len(l)-1], ", ") + " and " + l[len(l)-1]
+}
+
+// ExplainProfiles answers "why is this blocked?" for the profiles asked about: just one when only is
+// not zero, every profile otherwise. A name is blocked if any of them blocks it, and the answer says
+// which, so one profile's allowance never hides another's block. It never says no list contains a
+// name when a list does: it says the profile does not use that list.
+func (m *Manager) ExplainProfiles(domain string, only int64) Explanation {
+	groups, _ := m.Groups()
+	var pick []Group
+	for _, g := range groups {
+		if only == 0 || g.ID == only {
+			pick = append(pick, g)
+		}
+	}
+	d := NormalizeSite(domain)
+	if d == "" {
+		d = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(domain), "."))
+	}
+	ex := Explanation{Domain: d, Reason: "none", Lists: []string{}}
+	// Which lists hold it at all, whatever the profile.
+	ex.Lists = append(ex.Lists, m.Explain(d, 0).Lists...)
+	if len(pick) == 0 {
+		one := m.Explain(d, only)
+		one.Summary = summaryFor(one, nil, 0)
+		return one
+	}
+	var blocking, allowing, unfiltered []string
+	var first *ProfileVerdict
+	for _, g := range pick {
+		e := m.Explain(d, g.ID)
+		v := ProfileVerdict{ID: g.ID, Name: g.Name, Blocked: e.Blocked, Reason: e.Reason, Rule: e.Rule, List: e.List}
+		ex.Profiles = append(ex.Profiles, v)
+		switch {
+		case e.Blocked:
+			blocking = append(blocking, g.Name)
+			if first == nil {
+				cp := v
+				first = &cp
+			}
+		case e.Reason == "custom-allow":
+			allowing = append(allowing, g.Name)
+		case e.Reason == "unfiltered":
+			unfiltered = append(unfiltered, g.Name)
+		}
+	}
+	switch {
+	case first != nil:
+		ex.Blocked, ex.Reason, ex.Rule, ex.List = true, first.Reason, first.Rule, first.List
+	case len(allowing) > 0:
+		ex.Reason = "custom-allow"
+	case len(unfiltered) == len(pick):
+		ex.Reason = "unfiltered"
+	case len(ex.Lists) > 0:
+		ex.Reason = "not-used"
+	}
+	ex.Summary = summaryFor(ex, blocking, len(pick))
+	if len(pick) > 0 && len(blocking) == 0 {
+		names := make([]string, len(pick))
+		for i, g := range pick {
+			names[i] = g.Name
+		}
+		ex.Summary = summaryFor(ex, names, len(pick))
+	}
+	return ex
+}
+
+// summaryFor words the answer. who is the profiles it is about (those that block, or all asked about).
+func summaryFor(ex Explanation, who []string, asked int) string {
+	scope := ""
+	switch {
+	case len(who) == 0:
+	case len(who) == 1:
+		scope = "profile (" + who[0] + ")"
+	case asked > 1 && len(who) == asked:
+		scope = "every profile"
+	default:
+		scope = "profiles (" + strings.Join(who, ", ") + ")"
+	}
+	switch ex.Reason {
+	case "custom-block":
+		if asked > 1 && len(who) == asked || scope == "" {
+			return "Blocked for every profile by your own rule " + ex.Rule + "."
+		}
+		return "Blocked for " + scope + " by your own rule " + ex.Rule + "."
+	case "list":
+		return "Blocked for " + scope + " by " + ex.List + ": " + ex.Rule + "."
+	case "custom-allow":
+		return "Not blocked. Your own allow rule lets it through."
+	case "unfiltered":
+		return "Not blocked. Filtering is off for " + scope + "."
+	case "not-used":
+		if scope == "" {
+			scope = "this profile"
+		}
+		names, they, those := nameList(ex.Lists), "lists it", "that list"
+		if len(ex.Lists) > 1 {
+			they, those = "list it", "those lists"
+		}
+		who2 := "that profile does"
+		if len(who) > 1 {
+			who2 = "those profiles do"
+		}
+		return "Not blocked for " + scope + ". The " + names + " " + they + ", but " + who2 + " not use " + those + "."
+	}
+	return "Not blocked. No list contains it."
 }

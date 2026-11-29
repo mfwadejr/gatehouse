@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"sort"
 	"sync"
 	"syscall"
 	"time"
@@ -287,6 +288,31 @@ type TermSummary struct {
 	Seconds  int `json:"seconds"`
 	BytesIn  int `json:"bytes_in"`
 	BytesOut int `json:"bytes_out"`
+}
+
+// TermInfo is one open session as the list shows it.
+type TermInfo struct {
+	ID      string `json:"id"`
+	Started int64  `json:"started"`
+	Idle    int    `json:"idle"` // seconds since anyone typed
+}
+
+// TermList lists the sessions that are still open, oldest first.
+func (s *Service) TermList() []TermInfo {
+	terms.Lock()
+	defer terms.Unlock()
+	out := []TermInfo{}
+	for _, t := range terms.m {
+		t.mu.Lock()
+		if !t.closed {
+			out = append(out, TermInfo{ID: t.id, Started: t.started.Unix(), Idle: int(time.Since(t.lastInput).Seconds())})
+		}
+		t.mu.Unlock()
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Started < out[j].Started || (out[i].Started == out[j].Started && out[i].ID < out[j].ID)
+	})
+	return out
 }
 
 // TermClose ends a session and forgets it.

@@ -1,5 +1,5 @@
 import { useHashTab } from '../hashtab.js';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { get, post, put, useData } from '../api.js';
 import { Button, Card, Empty, Field, Input, Limited, Note, NumberInput, Page, Pill, Segmented, Select, Switch, Tabs, TimeField, ToggleRow, useAction, fmt } from '../ui.jsx';
 import { Hit } from './AdminActivity.jsx';
@@ -206,6 +206,12 @@ const DISK_TONE = { bad: 'bad', warn: 'warn', info: 'info' };
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((l, i) => ({ value: i, label: l }));
 function DiskHealth() {
   const { data, reload } = useData('/api/disk/health', { every: 300000 });
+  // While a drive is testing itself, look again every few seconds so the percentage and the buttons are true.
+  useEffect(() => {
+    if (!data?.drives?.some((d) => d.testing)) return undefined;
+    const t = setInterval(reload, 10000);
+    return () => clearInterval(t);
+  }, [data, reload]);
   const [run, busy] = useAction();
   const [open, setOpen] = useState('');
   const [sched, setSched] = useState(null);
@@ -241,7 +247,8 @@ function DiskHealth() {
                   <div className="meta">{d.kind}{d.bytes ? `, ${size(d.bytes)}` : ''}, /dev/{d.name}. {d.reason}</div>
                   {d.trend?.map((t) => <div key={t} className="meta"><strong>{t}.</strong></div>)}
                   {d.log_errors?.length > 0 && <div className="meta"><strong>The system log shows disk errors in the last day.</strong></div>}
-                  {d.test && <div className="meta">{d.test.running ? `A ${d.test.kind.toLowerCase()} self-test is running.` : `Last self-test (${d.test.kind.toLowerCase()}): ${d.test.result.toLowerCase()}.`}</div>}
+                  {d.testing && <div className="meta"><strong>A self-test is running, about {d.remaining}% left.</strong> The drive keeps working normally.</div>}
+                  {d.test && !d.testing && <div className="meta">{d.test.running ? `A ${d.test.kind.toLowerCase()} self-test is running.` : `Last self-test (${d.test.kind.toLowerCase()}): ${d.test.result.toLowerCase()}.`}</div>}
                 </div>
                 <div className="actions">
                   <Pill tone={DISK_TONE[d.level] || (d.word === 'Healthy' ? 'good' : '')}>{d.word}</Pill>
@@ -257,8 +264,8 @@ function DiskHealth() {
                   {d.log_errors?.length > 0 && <pre className="small">{d.log_errors.join('\n')}</pre>}
                   {testable(d) && data.tool && (
                     <div className="actions">
-                      <Button small disabled={busy || d.test?.running} onClick={() => run(() => post('/api/disk/test', { drive: d.name, kind: 'short' }), 'Short test started. It takes a couple of minutes.').then(reload)}>Run a short self-test</Button>
-                      <Button small disabled={busy || d.test?.running} onClick={() => run(() => post('/api/disk/test', { drive: d.name, kind: 'long' }), 'Long test started. It can take an hour or more.').then(reload)}>Run a long self-test</Button>
+                      <Button small disabled={busy || d.testing || d.test?.running} onClick={() => run(() => post('/api/disk/test', { drive: d.name, kind: 'short' }), 'Short test started. It takes a couple of minutes.').then(reload)}>Run a short self-test</Button>
+                      <Button small disabled={busy || d.testing || d.test?.running} onClick={() => run(() => post('/api/disk/test', { drive: d.name, kind: 'long' }), 'Long test started. It can take an hour or more.').then(reload)}>Run a long self-test</Button>
                     </div>
                   )}
                 </Note>

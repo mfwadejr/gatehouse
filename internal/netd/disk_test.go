@@ -2,6 +2,7 @@ package netd
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -138,5 +139,72 @@ func TestSelfTestResultAndKernelLogScan(t *testing.T) {
 	got = scanDiskLog("ata1: hard resetting link", map[string]string{"sda": "SATA SSD", "sdb": "Hard disk"})
 	if len(got) != 0 {
 		t.Fatalf("unattributed: %v", got)
+	}
+}
+
+// A running self-test shows in the drive's execution status, not in its log: the drive says so, the
+// buttons can be held back, and the refusal a second request would get is said in a sentence.
+func TestRunningSelfTestAndPlainRefusal(t *testing.T) {
+	j := parseSmart(t, `{"smart_status":{"passed":true},"power_on_time":{"hours":520},"ata_smart_data":{"self_test":{"status":{"value":249,"string":"in progress, 90% remaining","remaining_percent":90}}},"ata_smart_self_test_log":{"standard":{"table":[{"type":{"string":"Short offline"},"status":{"string":"Completed without error","passed":true},"lifetime_hours":59}]}}}`)
+	d := Drive{}
+	judge(&d, j, true)
+	if !d.Testing || d.Remaining != 90 {
+		t.Fatalf("running: %+v", d)
+	}
+	if d.Test == nil || d.Test.Result != "Passed" || d.Test.RunHours != 461 {
+		t.Fatalf("the last finished test is still shown: %+v", d.Test)
+	}
+	j = parseSmart(t, `{"smart_status":{"passed":true},"ata_smart_data":{"self_test":{"status":{"value":0}}}}`)
+	d = Drive{}
+	judge(&d, j, true)
+	if d.Testing {
+		t.Fatal("an idle drive is not testing")
+	}
+	// The raw wording smartctl uses never reaches the screen.
+	raw := "Can't start self-test without aborting current test (90% remaining),\nadd '-t force' option to override, or run 'smartctl -X' to abort test."
+	got := plainSmartError(raw)
+	if strings.Contains(got, "-t force") || strings.Contains(got, "smartctl") || !strings.Contains(got, "already running") {
+		t.Fatalf("%q", got)
+	}
+	if got := plainSmartError("Self-test not supported"); !strings.Contains(got, "does not support") {
+		t.Fatalf("%q", got)
+	}
+	if got := plainSmartError("something odd"); !strings.Contains(got, "did not accept") {
+		t.Fatalf("%q", got)
+	}
+}
+
+// Starting a test asks the drive first: one already testing is refused with a sentence and nothing is
+// sent to it, and a refusal from the tool itself is made plain.
+func TestDiskSelfTestChecksTheDriveFirst(t *testing.T) {
+	root := t.TempDir()
+	b := filepath.Join(root, "sys", "block", "sda")
+	os.MkdirAll(filepath.Join(b, "device"), 0o755)
+	os.WriteFile(filepath.Join(b, "device", "model"), []byte("WDC WD5003ABYZ"), 0o644)
+	os.WriteFile(filepath.Join(b, "device", "vendor"), []byte("ATA"), 0o644)
+	s := &Service{Root: root}
+	oldLook, oldRun := lookPath, sysRun
+	t.Cleanup(func() { lookPath, sysRun = oldLook, oldRun })
+	lookPath = func(n string) (string, error) { return "/usr/sbin/" + n, nil }
+	running := true
+	var started []string
+	sysRun = func(_ time.Duration, name string, args ...string) (string, error) {
+		if len(args) > 1 && args[0] == "-j" {
+			if running {
+				return `{"ata_smart_data":{"self_test":{"status":{"value":249,"remaining_percent":90}}}}`, nil
+			}
+			return `{"ata_smart_data":{"self_test":{"status":{"value":0}}}}`, nil
+		}
+		started = append(started, strings.Join(args, " "))
+		return "Can't start self-test without aborting current test (90% remaining),\nadd '-t force' option to override, or run 'smartctl -X' to abort test.", errors.New("exit status 4")
+	}
+	err := s.DiskSelfTest("sda", "short")
+	if err == nil || !strings.Contains(err.Error(), "already running") || !strings.Contains(err.Error(), "90%") || len(started) != 0 {
+		t.Fatalf("a busy drive: %v, sent %v", err, started)
+	}
+	running = false
+	err = s.DiskSelfTest("sda", "short")
+	if err == nil || strings.Contains(err.Error(), "-t force") || strings.Contains(err.Error(), "smartctl") {
+		t.Fatalf("the tool's own refusal reached the screen: %v", err)
 	}
 }

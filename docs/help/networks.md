@@ -23,13 +23,16 @@ Wireless is not part of NopeWarden. The installer has no Wi-Fi drivers or firmwa
 
 For Wi-Fi, plug a separate access point or Wi-Fi router into a port or VLAN on Networks, choose the type that fits (Guest for visitors), and set up the Wi-Fi name and password on that device. NopeWarden still filters, names and protects every device that connects through it, because they all arrive over a wired port.
 
+## The Networks table
+The **Your networks** card is a table by default: a green dot when the cable is up, the name, the VLAN, the address, how DHCP works, how many addresses are in use out of the pool, how many are free, and the ports. It is sorted by VLAN, and a row opens the edit dialog. **Cards** at the top right brings back the cards, and the choice is kept.
+
 ## Common tasks
 1. Add a network: **Add a network**, choose what it is for (**Trusted**, **Private**, **Guest**, **Isolated** or **Custom**), choose **The whole port** or **A VLAN on the port**, **Save**, **Review and apply**. A Guest network keeps its devices from seeing each other. Turn on **Devices here can talk to each other** only if they need to.
 2. Connect a switch or access point that hands out addresses itself (this is also how Wi-Fi is added, see above): choose **A VLAN on the port** and turn on **No address, no DHCP**. NopeWarden makes the VLAN and the firewall network and gives out nothing.
 3. Name a port: **Rename**, type a name, **Save**. **Use the original name** puts it back.
 4. Give a network more ports: **Edit**, **Add more ports to this network**, tick them, **Save**.
 
-5. Remove a network: **Remove** on its row. Its address range and its firewall network go with it. The only network that can manage NopeWarden is not removed until another one can, and the message says so.
+5. Remove a network: **Remove** on its row. A box names the network in bold, says how many devices are on it, and lists what goes with it.  Its address range and its firewall network go with it. The only network that can manage NopeWarden is not removed until another one can, and the message says so.
 
 ## Example
 Make a Cameras network on its own port with the address 192.168.30.1/24, and on the Firewall page let it reach nothing but itself.

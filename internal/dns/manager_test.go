@@ -148,3 +148,58 @@ func TestPlainListError(t *testing.T) {
 		}
 	}
 }
+
+// "Why is this blocked?" checks every profile, names the ones that block, never says no list holds a
+// name that a list holds, and can be asked about one profile.
+func TestExplainProfiles(t *testing.T) {
+	var calls atomic.Int32
+	_, m := newTestServer(t, &calls)
+	id, err := m.AddLocal("AdGuard DNS filter", "wifelovers.com\n", "domains")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gs, _ := m.Groups()
+	def := Group{Name: "Default"}
+	if len(gs) > 0 {
+		def = gs[0]
+	}
+	def.Filtering, def.Lists = true, []int64{id}
+	if gid, err := m.SaveGroup(def); err != nil {
+		t.Fatal(err)
+	} else {
+		def.ID = gid
+	}
+	kids, err := m.SaveGroup(Group{Name: "Kids", Filtering: true, Lists: []int64{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// No profile given: every profile is checked, the blocking one is named, the list is named.
+	ex := m.ExplainProfiles("wifelovers.com", 0)
+	if !ex.Blocked || ex.Reason != "list" || len(ex.Profiles) != 2 {
+		t.Fatalf("%+v", ex)
+	}
+	if !strings.HasPrefix(ex.Summary, "Blocked for profile ("+def.Name+") by ") || !strings.Contains(ex.Summary, "AdGuard DNS filter: wifelovers.com") {
+		t.Fatalf("summary: %q", ex.Summary)
+	}
+	// Asking about the profile that does not use the list: not blocked, and why.
+	ex = m.ExplainProfiles("wifelovers.com", kids)
+	if ex.Blocked || ex.Reason != "not-used" {
+		t.Fatalf("%+v", ex)
+	}
+	want := "Not blocked for profile (Kids). The AdGuard DNS filter lists it, but that profile does not use that list."
+	if ex.Summary != want {
+		t.Fatalf("summary: %q", ex.Summary)
+	}
+	// Both profiles use it: every profile.
+	if _, err := m.SaveGroup(Group{ID: kids, Name: "Kids", Filtering: true, Lists: []int64{id}}); err != nil {
+		t.Fatal(err)
+	}
+	ex = m.ExplainProfiles("wifelovers.com", 0)
+	if !strings.HasPrefix(ex.Summary, "Blocked for every profile by ") {
+		t.Fatalf("summary: %q", ex.Summary)
+	}
+	// A name no list holds really is on no list.
+	if ex = m.ExplainProfiles("example.org", 0); ex.Blocked || ex.Summary != "Not blocked. No list contains it." {
+		t.Fatalf("%+v", ex)
+	}
+}

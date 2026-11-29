@@ -86,6 +86,16 @@ export async function sendFile(path, file, headers = {}) {
   return data;
 }
 
+// Tell the server a page is going away. It survives the page closing (keepalive), which an ordinary
+// request does not.
+export function leaveBeacon(path) {
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (csrf) headers['X-CSRF-Token'] = csrf;
+    fetch(path, { method: 'POST', credentials: 'same-origin', keepalive: true, headers, body: '{}' });
+  } catch { /* nothing more can be done */ }
+}
+
 export const get = (p) => api('GET', p);
 export const put = (p, b) => api('PUT', p, b);
 export const post = (p, b) => api('POST', p, b ?? {});

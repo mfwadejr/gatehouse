@@ -37,10 +37,15 @@ type fakeNet struct {
 	shut    []bool          // clean shutdowns asked for, with whether the UPS was told to cut its output
 	tests   []string        // self-tests asked for, as "drive:kind"
 
-	lcd      netd.LCDInfo  // the front panel display software, as the demo console shows it
-	lcdFacts netd.LCDFacts // what a Detect finds
-	lcdErr   error
-	lcdPlan  netd.LCDPlan // the last plan applied
+	lcd        netd.LCDInfo       // the front panel display software, as the demo console shows it
+	fan        netd.FanTestStatus // the fan test as the fake helper reports it
+	fanErr     error
+	termLive   []netd.TermInfo // sessions the fake helper says are open
+	termClosed []string
+	fanStarted int
+	lcdFacts   netd.LCDFacts // what a Detect finds
+	lcdErr     error
+	lcdPlan    netd.LCDPlan // the last plan applied
 
 	vpn      netd.VPNPlan
 	vpnCalls int
@@ -158,6 +163,20 @@ func (f *fakeNet) SQMApply(p netd.SQMPlan) (string, error) {
 }
 func (f *fakeNet) LCDStatus() netd.LCDInfo { return f.lcd }
 func (f *fakeNet) HwLoad() []string        { return nil }
+func (f *fakeNet) FanTestStart() error {
+	if f.fanErr != nil {
+		return f.fanErr
+	}
+	f.fanStarted++
+	f.fan.Running = true
+	return nil
+}
+func (f *fakeNet) FanTestState() netd.FanTestStatus { return f.fan }
+func (f *fakeNet) FanTestAbort() {
+	f.fan.Running = false
+	f.fan.Done = true
+	f.fan.Stopped = "it was stopped"
+}
 func (f *fakeNet) LCDDetect() (netd.LCDFacts, error) {
 	return f.lcdFacts, f.lcdErr
 }
@@ -586,7 +605,9 @@ func (f *fakeNet) TermOpen(rows, cols int) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.termOpened++
-	return "t1", nil
+	id := "t" + strconv.Itoa(f.termOpened)
+	f.termLive = append(f.termLive, netd.TermInfo{ID: id, Started: time.Now().Unix()})
+	return id, nil
 }
 func (f *fakeNet) TermRead(id string, since int, wait time.Duration) ([]byte, int, bool, error) {
 	f.mu.Lock()
@@ -600,7 +621,32 @@ func (f *fakeNet) TermWrite(id string, data []byte) error {
 	return nil
 }
 func (f *fakeNet) TermResize(id string, rows, cols int) error { return nil }
+func (f *fakeNet) TermList() []netd.TermInfo {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := []netd.TermInfo{}
+	for _, t := range f.termLive {
+		out = append(out, t)
+	}
+	return out
+}
 func (f *fakeNet) TermClose(id string) (netd.TermSummary, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	kept := f.termLive[:0]
+	found := false
+	for _, t := range f.termLive {
+		if t.ID != id {
+			kept = append(kept, t)
+		} else {
+			found = true
+		}
+	}
+	f.termLive = kept
+	if !found {
+		return netd.TermSummary{}, errors.New("that terminal is not open")
+	}
+	f.termClosed = append(f.termClosed, id)
 	return netd.TermSummary{Seconds: 7}, nil
 }
 

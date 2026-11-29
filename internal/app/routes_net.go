@@ -63,6 +63,9 @@ type NetController interface {
 	ThreatRollback() error
 	LCDStatus() netd.LCDInfo
 	HwLoad() []string
+	FanTestStart() error
+	FanTestState() netd.FanTestStatus
+	FanTestAbort()
 	LCDDetect() (netd.LCDFacts, error)
 	LCDInstallStart() error
 	LCDRemove() error
@@ -82,6 +85,7 @@ type NetController interface {
 	TermWrite(id string, data []byte) error
 	TermResize(id string, rows, cols int) error
 	TermClose(id string) (netd.TermSummary, error)
+	TermList() []netd.TermInfo
 	FlowAcct(on bool) error
 	ConntrackDump() (string, error)
 	ConntrackEnd(proto, src string, sport int, dst string, dport int) error
