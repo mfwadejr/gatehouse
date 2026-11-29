@@ -1,6 +1,14 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.85',
+    title: 'Each network counts only its own traffic',
+    items: [
+      'Networks and the Overview: a network on a whole port no longer counts the traffic of the VLANs on the same port. Streaming on a VLAN was also showing as Default. The list of VLANs was being read from a file only the root user may open, so nothing was taken off; it is now read from a place the console can open.',
+      'A small amount of the VLAN traffic can still show on the port\'s own network, because the port counts each packet after the network card splits it up and the VLAN counts it before. It is a few percent of the VLAN speed, and an idle network shows none.',
+    ],
+  },
+  {
     version: '0.9.4.84',
     title: 'Drive self-test reads properly',
     items: [

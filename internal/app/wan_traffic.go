@@ -47,11 +47,40 @@ var vlanChildren = vlanChildrenReal
 var readCounterRaw = readCounterReal
 
 func vlanChildrenReal() map[string][]string {
+	// The kernel's own table (/proc/net/vlan/config) can be read by root only, and NopeWarden's
+	// console does not run as root, so the list is built from /sys/class/net, which anyone may read:
+	// a VLAN sub-interface says DEVTYPE=vlan in its uevent and has a lower_<port> link to its port.
+	if out := vlanChildrenSys("/sys/class/net"); len(out) > 0 {
+		return out
+	}
 	b, err := os.ReadFile("/proc/net/vlan/config")
 	if err != nil {
 		return nil
 	}
 	return parseVlanConfig(string(b))
+}
+
+// vlanChildrenSys lists each port's VLAN sub-interfaces from a sysfs net directory.
+func vlanChildrenSys(root string) map[string][]string {
+	ents, err := os.ReadDir(root)
+	if err != nil {
+		return nil
+	}
+	out := map[string][]string{}
+	for _, e := range ents {
+		dir := filepath.Join(root, e.Name())
+		ue, err := os.ReadFile(filepath.Join(dir, "uevent"))
+		if err != nil || !strings.Contains(string(ue), "DEVTYPE=vlan") {
+			continue
+		}
+		subs, _ := os.ReadDir(dir)
+		for _, f := range subs {
+			if parent, ok := strings.CutPrefix(f.Name(), "lower_"); ok && parent != "" {
+				out[parent] = append(out[parent], e.Name())
+			}
+		}
+	}
+	return out
 }
 
 // parseVlanConfig reads lines like "enp2s0.3 | 3 | enp2s0" into parent -> sub-interfaces.
