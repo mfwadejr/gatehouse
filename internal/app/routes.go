@@ -457,4 +457,5 @@ func (a *App) registerRoutes() {
 	a.registerDeviceViewRoutes()
 	a.registerBulkRoutes()
 	a.registerDevExportRoutes()
+	a.registerImportRoutes()
 }

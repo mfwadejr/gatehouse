@@ -10,6 +10,7 @@ import { Chart } from '../charts.jsx';
 import VirtualOverride from './VirtualOverride.jsx';
 import Approval from './Approval.jsx';
 import { BulkDialog, ExportDialog, UndoStrip } from '../BulkTools.jsx';
+import ImportDevices from '../ImportDevices.jsx';
 import { OpenPortModal } from './Forwards.jsx';
 import Profiles, { pauseChoices, whenText } from './Profiles.jsx';
 import { WhyBody } from './Why.jsx';
@@ -206,6 +207,7 @@ export default function Devices({ me }) {
   const [sel, setSel] = useState(() => new Set());
   const [bulk, setBulk] = useState(null);
   const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [undoTick, setUndoTick] = useState(0);
   const { data: appr } = useData('/api/approval');
   const [view, setView] = useState('list');
@@ -279,7 +281,7 @@ export default function Devices({ me }) {
 
   return (
     <Page title="Devices & access" sub="Every device that has joined your network. Rename it, give it an icon, filter it, or pause its internet."
-      actions={tab === 'devices' ? <><Segmented value={view} onChange={setView} options={[{ value: 'list', label: 'List' }, { value: 'map', label: 'Map' }]} /><Button onClick={() => setExporting(true)}>Export devices</Button><Button icon="plus" onClick={() => setAdding(true)}>Add a device</Button></> : undefined}>
+      actions={tab === 'devices' ? <><Segmented value={view} onChange={setView} options={[{ value: 'list', label: 'List' }, { value: 'map', label: 'Map' }]} /><Button onClick={() => setImporting(true)}>Import devices</Button><Button onClick={() => setExporting(true)}>Export devices</Button><Button icon="plus" onClick={() => setAdding(true)}>Add a device</Button></> : undefined}>
       <Tabs value={tab} onChange={setTab} tabs={[{ value: 'devices', label: 'Devices' }, { value: 'profiles', label: 'Profiles' }]} />
       {tab === 'profiles' && <Profiles part onShowDevices={(name) => { setF((x) => ({ ...x, profile: name })); setTab('devices'); }} />}
       {tab === 'devices' && <Approval />}
@@ -348,6 +350,7 @@ export default function Devices({ me }) {
       {open1 && <Details d={open1} groups={groups || []} sets={sets} onClose={() => setOpen(null)} onSaved={reload} onManage={() => { setOpen(null); setTab('profiles'); }} />}
       {opening && <OpenPortModal preset={{ mac: opening.mac, ip: opening.ip, device_name: opening.name || opening.hostname || opening.mac }} apps={fwf?.apps || []} connections={fwf?.connections || []} existing={fwf?.forwards || []} onClose={() => setOpening(null)} onSaved={reloadFwf} reloadApps={reloadFwf} />}
       {bulk && <BulkDialog ids={picked} action={bulk} nets={nets} holding={appr?.holding} onClose={() => setBulk(null)} onDone={() => { reload(); setUndoTick((x) => x + 1); }} />}
+      {importing && <ImportDevices onClose={() => setImporting(false)} onDone={reload} />}
       {exporting && <ExportDialog networks={[...new Set(all.map((d) => d.network).filter(Boolean))].sort()} selected={picked} matching={real.map((d) => d.id)} onClose={() => setExporting(false)} />}
       {adding && <NewDevice onClose={() => setAdding(false)} onCreated={reload} seen={all.filter((d) => d.mac && !d.name)} />}
       {pick && (

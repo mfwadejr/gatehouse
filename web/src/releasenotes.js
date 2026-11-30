@@ -1,6 +1,17 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.89',
+    title: 'Import devices from a file',
+    items: [
+      'Devices & access has an Import devices button. Choose a CSV or Excel file (up to 5,000 devices), match its columns, check what would happen, then import. Devices are matched by hardware address, which can be written aa:bb:cc:dd:ee:ff, aa-bb-cc-dd-ee-ff, aabb.ccdd.eeff or aabbccddeeff.',
+      'The file can hold the Name (the alias), the Network (placed like an override), Profile, Device groups, a Reserved address and Notes. Templates and a My current devices file in the same layout are offered, so you can export, edit in a spreadsheet and import back with nothing else changing.',
+      'The check changes nothing and shows how many will be added or updated, which already match, and which rows have a problem and why (an unknown network, with a button to use the closest one, an address outside the pool, an address already reserved for another device, a repeated hardware address). Problem rows are never imported and can be downloaded to fix.',
+      'Devices already in the list: update only what the file fills in (the default), let blank cells clear the value, or skip them. Everything is saved in one go and rolled back if it fails. Undo puts it back for 30 minutes, and each import is written to the Logs.',
+      'Export devices: the Profile column now gives the profile name rather than the filtering setting, so an export imports back unchanged.',
+    ],
+  },
+  {
     version: '0.9.4.88',
     title: 'Move many devices at once, and export the device list',
     items: [

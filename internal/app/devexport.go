@@ -101,6 +101,7 @@ func (a *App) devExportTable(in devExportReq) (cols []devCol, rows [][]string, n
 		first, paused int64
 		policy        string
 	}
+	_ = 0
 	ex := map[int64]extra{}
 	if rs, e := a.Config.Query(`SELECT id,first_seen,COALESCE(paused_until,0),policy FROM devices`); e == nil {
 		for rs.Next() {
@@ -187,7 +188,7 @@ func (a *App) devExportTable(in devExportReq) (cols []devCol, rows [][]string, n
 			case "via":
 				v = d.Via
 			case "profile":
-				v = x.policy
+				v = d.Group
 			case "groups":
 				v = strings.Join(d.Groups, ", ")
 			case "paused":
@@ -262,6 +263,11 @@ func devicesXLSX(cols []devCol, rows [][]string, nets []string) []byte {
 		names = append(names, xlsxSheetName(n, used))
 		sheets = append(sheets, append([][]string{head}, by[n]...))
 	}
+	return workbookXLSX(names, sheets)
+}
+
+// workbookXLSX writes sheets (the first row of each is its heading) under the given names.
+func workbookXLSX(names []string, sheets [][][]string) []byte {
 	const hdr = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`
 	var out bytes.Buffer
 	z := zip.NewWriter(&out)

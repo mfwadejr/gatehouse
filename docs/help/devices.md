@@ -13,7 +13,7 @@ The picture uses made-up devices and numbers. Yours will show your own.
 - **Activity** is the live speed, download and upload, and it updates every second while the page is open. That makes it handy for tracking down a slow connection: watch which device lights up when things drag. A device that is quiet shows "idle". Very small speeds show as "<1 kb/s". Each number is the average of the last three seconds, so it moves smoothly instead of jumping. The page stops asking when you leave it or switch to another browser tab.
 - Open a device to change its **Name**, **Icon**, **Profile**, **DNS filtering**, **Notes** and **Fixed address**, or **Pause the internet** for a set time. **Allowed online** turns it off without losing its settings. For a device on a VPN there is also **Sent through** and a Check. The panel also lists **Firewall rules that mention it**.
 - **Add a device** records one that has not joined yet.
-- **Export devices** saves the list as a file (see Many devices at once, below).
+- **Export devices** saves the list as a file, and **Import devices** reads one back (see Many devices at once, below).
 - A box on every row ticks that device. The box in the heading ticks the whole page. The **Override** column shows which network a device was placed on by hand, and the **Any override** filter finds the ones that have one, or none, or one on a particular network.
 
 ## Many devices at once
@@ -41,6 +41,15 @@ Pause the games console for two hours at homework time. Open it and choose the t
 
 ## If something goes wrong
 A device missing from the list has not joined yet, or has not asked NopeWarden for an address. Use **Add a device** to record it. If a name is wrong, rename it; the old name is only a guess from the network.
+
+## Import devices
+**Import devices** adds or updates many devices from a CSV or Excel file, up to 5,000 at a time. It has four steps: choose the file, match its columns, check, and done. Nothing changes until you press the import button on the check step.
+- Only the **Hardware address** is required, in any of the usual forms. **Name** is the alias shown in the list. **Network** places the device on that VLAN network, **Profile** and **Device groups** set its rules, **Reserved address** gives it a fixed address inside that network's pool, and **Notes** is free text. The host name is not imported because the device reports it itself.
+- **Template (Excel)**, **Template (CSV)** and **My current devices** give you a file in the right layout. **My current devices** is the export with the **Same as Import** columns, so you can edit it in a spreadsheet and import it back.
+- Columns are matched by their heading and you can change any of them. A file laid out the same way matches itself next time.
+- For devices already in the list you choose **Update only what the file fills in**, **Let blank cells clear the value**, or **Skip devices that already exist**.
+- Rows with a problem are never imported and each says why: an unknown network (with a button to use the closest one), an address outside the pool, an address already reserved for another device, a repeated hardware address. **Download problem rows** saves them to fix and import on their own.
+- **Undo this import** puts everything back for 30 minutes, **Download report** saves what happened, and every import is written to the Logs.
 
 ## Profiles (a tab of Devices & access)
 **What it is for**

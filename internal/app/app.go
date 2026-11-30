@@ -78,6 +78,7 @@ type App struct {
 	NDPI        *ndpi.Table
 	ov          ovState
 	bulk        bulkState
+	imp         importState
 	ndpiOnce    sync.Once
 	haApplyMu   sync.Mutex
 	Cfg         Config
