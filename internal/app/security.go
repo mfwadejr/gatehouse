@@ -102,7 +102,31 @@ func (a *App) securityCheck() secReport {
 		default:
 			add(secItem{ID: "ssh", Level: "ok", Title: "SSH is off", Text: "Remote login is switched off, so there is no command-line way in over the network."})
 		}
+		// In "specific devices" mode UPnP listens on every network so a chosen device can ask from
+		// wherever it is, but only the devices on the list may open ports. That is not a whole network
+		// being open, so it is a note, not a fault.
+		upnpDevices := ""
+		if len(upnp) > 0 && a.setting("upnp.restrict", "0") == "1" {
+			var chosen []string
+			if rows, err := a.Config.Query(`SELECT CASE WHEN note<>'' THEN note ELSE mac END FROM upnp_allow ORDER BY mac`); err == nil {
+				for rows.Next() {
+					var n string
+					rows.Scan(&n)
+					chosen = append(chosen, n)
+				}
+				rows.Close()
+			}
+			upnpDevices = fmt.Sprint(len(chosen))
+			upnpBad = nil
+			if len(chosen) > 0 {
+				upnpDevices = names(chosen)
+			}
+		}
 		switch {
+		case upnpDevices != "":
+			add(secItem{ID: "upnp", Level: "warn", Title: "UPnP is on for chosen devices only",
+				Text: "Only " + upnpDevices + " can open ports to the internet by themselves. Every other device is refused, wherever it is on your networks.",
+				Fix:  &whyFix{Label: "Review UPnP", Kind: "goto", Page: "firewall/ports"}})
 		case len(upnpBad) > 0:
 			add(secItem{ID: "upnp", Level: "bad", Title: "Devices on a guest network can open ports to the internet",
 				Text: names(upnpBad) + " allows UPnP, so any device there can make your router accept connections from outside.",

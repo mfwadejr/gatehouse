@@ -94,6 +94,9 @@ func (a *App) networkSummary() (string, []sumSection) {
 	state := "Off"
 	if len(upnp) > 0 {
 		state = "On for " + strings.Join(upnp, ", ")
+		if a.setting("upnp.restrict", "0") == "1" {
+			state = "On for chosen devices only"
+		}
 	}
 	add("UPnP", "", []string{"State"}, [][]string{{state}})
 	add("VPN entry points", "Keys are never printed.", []string{"Name", "Port", "Address"},

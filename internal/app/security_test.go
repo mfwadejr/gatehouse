@@ -1,6 +1,9 @@
 package app
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestSecurityCheckVerdictAndFixes(t *testing.T) {
 	c, _, _ := siteBox(t, "192.168.1.1/24")
@@ -66,5 +69,36 @@ func TestOnlyAdviceCanBeDismissed(t *testing.T) {
 	}
 	if !seen["twostep"] {
 		t.Errorf("two-factor advice should be dismissable while it is off: %s", raw)
+	}
+}
+
+// UPnP for chosen devices listens on every network but is not a whole network being open.
+func TestUPnPForChosenDevicesIsNotAFaultOnAGuestNetwork(t *testing.T) {
+	c, _, _ := siteBox(t, "192.168.1.1/24")
+	a := c.app
+	if _, err := a.Config.Exec(`UPDATE zones SET upnp=1 WHERE kind<>'wan'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Config.Exec(`UPDATE zones SET kind='guest' WHERE kind NOT IN ('wan','vpn') AND id=(SELECT MIN(id) FROM zones WHERE kind NOT IN ('wan','vpn'))`); err != nil {
+		t.Fatal(err)
+	}
+	get := func() secItem {
+		for _, it := range a.securityCheck().Items {
+			if it.ID == "upnp" {
+				return it
+			}
+		}
+		t.Fatal("no upnp item")
+		return secItem{}
+	}
+	a.Config.SetSetting("upnp.restrict", "0")
+	if l := get().Level; l != "bad" {
+		t.Fatalf("a whole guest network allowing UPnP should be a fault, got %q", l)
+	}
+	a.Config.Exec(`INSERT INTO upnp_allow(mac,note) VALUES('e0:c2:64:3b:2e:4b','Erik - Gaming Computer')`)
+	a.Config.SetSetting("upnp.restrict", "1")
+	it := get()
+	if it.Level != "warn" || !strings.Contains(it.Text, "Erik - Gaming Computer") {
+		t.Fatalf("chosen devices only should be a note naming the device, got %+v", it)
 	}
 }

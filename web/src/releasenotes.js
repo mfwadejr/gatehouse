@@ -1,6 +1,15 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.92',
+    title: 'UPnP for chosen devices no longer shows as a fault',
+    items: [
+      'When UPnP is set to Specific devices (safer), the Security check no longer says devices on a guest network can open ports. It now shows a note naming the chosen devices, and says every other device is refused. The red Fix now still appears when a whole guest, isolated or custom network is allowed to use UPnP.',
+      'The daily summary says On for chosen devices only in that mode, instead of listing every network.',
+      'Includes 0.9.4.90 and 0.9.4.91.',
+    ],
+  },
+  {
     version: '0.9.4.91',
     title: 'Release checks made steadier',
     items: [
