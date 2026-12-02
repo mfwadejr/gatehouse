@@ -94,7 +94,11 @@ func TestFanTestGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.Sleep(10 * time.Millisecond)
-	os.WriteFile(filepath.Join(root, "hwmon0", "temp1_input"), []byte("47000\n"), 0o644) // up 15 degrees
+	// Replace the file in one step: writing it in place can be caught half-written (empty) by the test's
+	// reader, which looks like an unreadable sensor.
+	tmp := filepath.Join(root, "hwmon0", "temp1_input.new")
+	os.WriteFile(tmp, []byte("47000\n"), 0o644)
+	os.Rename(tmp, filepath.Join(root, "hwmon0", "temp1_input")) // up 15 degrees
 	st := fanWait(t, s)
 	if !strings.Contains(st.Stopped, "rose by") {
 		t.Fatalf("%+v", st)

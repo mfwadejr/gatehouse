@@ -1,6 +1,14 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.93',
+    title: 'Release checks made steadier again',
+    items: [
+      'No change to what NopeWarden does. One automatic test of the fan test safety stop could occasionally read a half-written temperature file and fail on a build machine; it now swaps the file in one step.',
+      'Includes everything in 0.9.4.90 to 0.9.4.92, including the Security check fix for UPnP limited to chosen devices.',
+    ],
+  },
+  {
     version: '0.9.4.92',
     title: 'UPnP for chosen devices no longer shows as a fault',
     items: [
