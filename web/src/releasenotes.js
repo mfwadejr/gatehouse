@@ -1,6 +1,14 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.91',
+    title: 'Release checks made steadier',
+    items: [
+      'No change to what NopeWarden does. The automatic test that checks the exact network counters against real traffic now keeps background IPv6 chatter out of its arithmetic, so it gives the same answer on any build machine.',
+      'Everything in 0.9.4.90 (exact network speeds, the disk popout, changing an override in place) is included.',
+    ],
+  },
+  {
     version: '0.9.4.90',
     title: 'Exact network speeds, a tidier disk popout, and changing an override',
     items: [

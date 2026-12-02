@@ -60,6 +60,8 @@ ip link add ghn1 type veth peer name eth1 netns ghncg
 ip link add ghn2 type veth peer name eth2 netns ghncg
 ip link add ghn3 type veth peer name eth3 netns ghncg
 ip link set ghn1 netns ghnc1; ip link set ghn2 netns ghnc2; ip link set ghn3 netns ghnc3
+# IPv6 neighbour and multicast chatter is real traffic the table rightly counts; keep it out of the byte arithmetic.
+for n in ghnc1 ghnc2 ghnc3 ghncg; do ip netns exec $n sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1 || true; done
 ip -n ghnc1 addr add 10.1.0.2/24 dev ghn1; ip -n ghnc1 link set ghn1 up; ip -n ghnc1 route add default via 10.1.0.1
 ip -n ghnc2 addr add 10.2.0.2/24 dev ghn2; ip -n ghnc2 link set ghn2 up; ip -n ghnc2 route add default via 10.2.0.1
 ip -n ghnc3 addr add 10.3.0.2/24 dev ghn3; ip -n ghnc3 link set ghn3 up
