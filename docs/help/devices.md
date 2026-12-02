@@ -19,6 +19,7 @@ The picture uses made-up devices and numbers. Yours will show your own.
 ## Many devices at once
 Tick some devices (or tick the heading box for the page, then **Select all** matching to take every page that the filters show) and a bar appears with what you can do to them.
 - **Move to a network** places every ticked device on the network you choose, the same as setting a device's Virtual Network Override one at a time. You see a check first: how many will change, which are left alone, which are already there, and a before and after for each. Nothing changes until you press the button. If some already have an override, **Leave them where you put them** is chosen for you; **Move them too** replaces it. Every change is saved together and the rules are put in place once, so a failure leaves everything as it was.
+- **Change** (in a device's window, beside **Remove the override**) moves a device that already has an override to another network in place. Pick the network, press **Change**, and read the caution box before you confirm. Addresses reserved for the device are noted there. **Remove the override** is still the red button.
 - **Remove override** takes the manual placement off, so each device goes back to the network it joins.
 - A reserved address stays on the network it was made for. The check tells you which devices have one.
 - **Undo this** puts everything back for 30 minutes after a move. A device you changed again in the meantime is left alone. **Download report** saves what happened as a file, and every bulk change is written to the Logs.

@@ -216,6 +216,7 @@ func (a *App) collectTraffic(ctx context.Context) {
 			return
 		case now := <-t.C:
 			a.traffic.sample(a.wanDevices(), now, readCounter)
+			a.refreshNetCounts(now)
 			a.sampleNetworks(now)
 			if c := a.mgmtCfg(); c.Iface != "" {
 				a.mgmtTraffic.sample(map[string]string{"mgmt": c.Iface}, now, readCounter)
@@ -237,11 +238,33 @@ func (a *App) sampleNetworks(now time.Time) {
 	}
 	a.netTraffic.sample(devs, now, func(zone, name string) (uint64, bool) {
 		var sum uint64
-		ok := false
+		ok, table, kernel := false, 0, 0
 		for _, p := range ports[zone] {
-			if n, good := readCounter(p, name); good {
+			if n, good, fromTable := a.netCounter(p, name); good {
 				sum, ok = sum+n, true
+				if fromTable {
+					table++
+				} else {
+					kernel++
+				}
 			}
+		}
+		// The table's counts and the kernel's start from different numbers. When a network switches
+		// from one to the other, take one empty reading instead of a jump.
+		src := "kernel"
+		if table > 0 && kernel == 0 {
+			src = "table"
+		}
+		st := &a.ncount
+		st.mu.Lock()
+		if st.src == nil {
+			st.src = map[string]string{}
+		}
+		prev := st.src[zone+"|"+name]
+		st.src[zone+"|"+name] = src
+		st.mu.Unlock()
+		if prev != "" && prev != src {
+			return 0, false
 		}
 		return sum, ok
 	})
@@ -272,6 +295,22 @@ func (a *App) vpnDevices() map[string]string {
 }
 
 func (a *App) registerTrafficRoutes() {
+	// A few seconds of each network's speed counted two ways, side by side, for the Diagnostics check.
+	a.API.Handle("GET /api/diag/netcounters", func(w http.ResponseWriter, r *http.Request, c *api.Ctx) {
+		secs, _ := strconv.Atoi(r.URL.Query().Get("seconds"))
+		if secs < 2 {
+			secs = 5
+		}
+		if secs > 15 {
+			secs = 15
+		}
+		rows, err := a.netCountCompare(secs)
+		if err != nil {
+			api.Error(w, 409, err.Error())
+			return
+		}
+		api.JSON(w, 200, map[string]any{"seconds": secs, "networks": rows})
+	})
 	// What each VPN is carrying right now. A client tunnel's received bytes are what you downloaded; a
 	// server tunnel's received bytes are what the connected devices sent, so the names swap there.
 	// The last fifteen minutes, once a second, for each VPN (kind=vpn) or each network (kind=net), so

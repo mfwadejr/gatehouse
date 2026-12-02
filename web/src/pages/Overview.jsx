@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useData, useStream, useThroughput, put, post } from '../api.js';
 import { Button, Card, Empty, Icon, Note, Page, Pill, Segmented, fmt, Bar, useAction, usePortNames, connLabel } from '../ui.jsx';
 import { go } from '../App.jsx';
@@ -546,6 +546,39 @@ function FanIcon({ pct, state, tone }) {
   );
 }
 
+// "What's using it?" under the Disk gauge: free space first, then the biggest places, in a small popout
+// that opens on a click and closes on Escape or a click outside.
+function DiskPopout({ free, total }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const key = (e) => { if (e.key === 'Escape') setOpen(false); };
+    const away = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('keydown', key);
+    document.addEventListener('mousedown', away);
+    return () => { document.removeEventListener('keydown', key); document.removeEventListener('mousedown', away); };
+  }, [open]);
+  return (
+    <div className="popwrap" ref={box}>
+      <button type="button" className="linkbtn small" aria-expanded={open} onClick={() => setOpen(!open)}>What's using it?</button>
+      {open && (
+        <div className="popout" role="dialog" aria-label="What is using the disk">
+          {total > 0 && <div className="prow"><span>Free</span><b>{fmtBytes(free)} of {fmtBytes(total)}</b></div>}
+          <DiskParts />
+          <button type="button" className="linkbtn small" onClick={() => { setOpen(false); go('diagnostics/services'); }}>See the full breakdown</button>
+        </div>
+      )}
+    </div>
+  );
+}
+function DiskParts() {
+  const { data } = useData('/api/system/disk');
+  if (!data) return <span className="small muted">Working it out…</span>;
+  if (!data.parts?.length) return <span className="small muted">Could not work that out.</span>;
+  return <>{data.parts.slice(0, 3).map((p) => <div className="prow" key={p.name}><span>{p.name}</span><span className="muted">{fmtBytes(p.bytes)}</span></div>)}</>;
+}
+
 function MachineCard({ sys, upd }) {
   const { data: hw } = useData('/api/hardware', { every: 5000 });
   const gb = (n) => (n >= 1e11 ? Math.round(n / 1e9) : Math.round(n / 1e8) / 10);
@@ -584,9 +617,7 @@ function MachineCard({ sys, upd }) {
         {g('Processor', sys?.cpu, cpuForms, loadTip)}
         {g('Memory', sys?.mem, forms(sys?.mem, sys?.mem_used, sys?.mem_total, 'GB'), 'Memory in use, not counting what the system keeps as a speed-up cache')}
         {g('Disk', sys?.disk, forms(sys?.disk, sys?.disk_used, sys?.disk_size, 'GB'), undefined, (
-          <>
-            <button type="button" className="linkbtn small" onClick={() => go('diagnostics/services')}>What's using it?</button>
-          </>
+          <DiskPopout free={Math.max(0, (sys?.disk_size || 0) - (sys?.disk_used || 0))} total={sys?.disk_size || 0} />
         ))}
         {tempBlock}
       </div>

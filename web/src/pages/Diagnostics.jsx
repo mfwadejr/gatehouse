@@ -99,6 +99,44 @@ function Verdict() {
   );
 }
 
+// Each network's speed counted two ways at once, so the counting can be checked while a large download runs.
+const bps = (n) => {
+  if (!n || n < 1) return '0 bps';
+  const u = ['bps', 'Kbps', 'Mbps', 'Gbps'];
+  let i = 0, v = n;
+  while (v >= 1000 && i < u.length - 1) { v /= 1000; i++; }
+  return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
+};
+function NetCounters() {
+  const [run, busy] = useAction();
+  const [res, setRes] = useState(null);
+  return (
+    <Card title="Check the network counters" desc="Counts each network's traffic for a few seconds in two ways, side by side. Start a large download on a device first. The first number is what the tiles show; the second is the port's own counter, which also includes the VLANs riding on it.">
+      <div className="stack">
+        <div><Button disabled={busy} onClick={() => run(async () => { setRes(await get('/api/diag/netcounters?seconds=5')); })}>{busy ? 'Measuring for 5 seconds…' : 'Measure for 5 seconds'}</Button></div>
+        {res && (
+          <div className="scroll">
+            <table className="table">
+              <thead><tr><th>Network</th><th>Port</th><th>Counted by the firewall (down · up)</th><th>Port counter (down · up)</th></tr></thead>
+              <tbody>
+                {res.networks.map((n) => (
+                  <tr key={n.network}>
+                    <td className="name">{n.network}</td>
+                    <td className="small muted mono">{n.ports}</td>
+                    <td>{n.counted ? `${bps(n.down_table)} · ${bps(n.up_table)}` : <span className="muted">not counted yet</span>}</td>
+                    <td className="muted">{bps(n.down_port)} · {bps(n.up_port)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {res && <p className="small muted">A port that carries VLANs shows their traffic in its own counter, so the second column can read higher than the first. The first column is each network's own traffic only.</p>}
+      </div>
+    </Card>
+  );
+}
+
 function Connections() {
   const { data } = useData('/api/diag/connections', { every: 15000 });
   const [older, setOlder] = useState(false);
@@ -432,7 +470,7 @@ export default function Diagnostics() {
         </Card></>}
       {tab === 'find' && <FindTraffic />}
       {tab === 'log' && <SystemLog />}
-      {tab === 'tools' && <><NetTools /><DnsCheck /><Why /></>}
+      {tab === 'tools' && <><NetTools /><DnsCheck /><Why /><NetCounters /></>}
       {tab === 'terminal' && <Terminal />}
     </Page>
   );

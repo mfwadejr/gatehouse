@@ -282,6 +282,7 @@ type histPoint struct {
 type zoneCounters struct {
 	rx, tx uint64
 	ok     bool
+	table  bool // counted by the firewall's counting table rather than the kernel's counters
 }
 
 type histState struct {
@@ -396,18 +397,26 @@ func (a *App) histPoints(now time.Time) []histPoint {
 	}
 	dt := now.Sub(a.hist.lastAt).Seconds()
 	cur := map[string]zoneCounters{}
+	fromKernel := map[string]int{}
 	for iface, zone := range a.zoneByIface() {
-		rx, ok1 := readCounter(iface, "rx_bytes")
-		tx, ok2 := readCounter(iface, "tx_bytes")
+		rx, ok1, t1 := a.netCounter(iface, "rx_bytes")
+		tx, ok2, _ := a.netCounter(iface, "tx_bytes")
 		if !ok1 || !ok2 {
 			continue
 		}
 		z := cur[zone]
 		z.rx, z.tx, z.ok = z.rx+rx, z.tx+tx, true
+		if !t1 {
+			fromKernel[zone]++
+		}
+		cur[zone] = z
+	}
+	for zone, z := range cur {
+		z.table = fromKernel[zone] == 0
 		cur[zone] = z
 	}
 	for zone, c := range cur {
-		if p, ok := a.hist.zones[zone]; ok && p.ok && dt > 0 && c.rx >= p.rx && c.tx >= p.tx {
+		if p, ok := a.hist.zones[zone]; ok && p.ok && p.table == c.table && dt > 0 && c.rx >= p.rx && c.tx >= p.tx {
 			// A port's received bytes are what the devices on it sent, so the names swap here:
 			// "down" is what the devices received.
 			add("net."+zone+".down", float64(c.tx-p.tx)*8/dt)

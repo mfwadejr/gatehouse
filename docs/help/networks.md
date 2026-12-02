@@ -13,6 +13,7 @@ The picture uses made-up devices and numbers. Yours will show your own.
   - Select a network to open it. Select a tag to open the page that explains it: devices online opens Devices & access, DHCP opens DHCP, Guest opens Firewall, Pool full opens the DHCP address pools.
   - If you have set a management port, a dashed box under the networks shows it. It has the port's name, "Answers on" and its address, and its live speed, laid out like your other networks. If the port stops answering the line says so with an amber dot, and a small button appears if the console is closed on the other networks. Nothing is routed through it. Select it to open Settings, Managing this device.
   - **What changed** has its own 1 h, 24 h and 7 d choice. It lists recent updates and warnings, or a line saying nothing changed.
+- Each network's live speed comes from an internal counting table that only counts packets in and out of the network's port or VLAN. It has no effect on what is allowed and is not shown in the Firewall rules table.
 - **Your networks** has one row per network with its address, its ports and whether it hands out addresses (DHCP). **Add a network** makes another.
 - **Edit** a network to change its **Address of this router on the network**, the **Port** it is plugged into, a **VLAN number** if it shares a port, and **What it can reach**. **In use** switches it off without deleting it.
 - **Ports on this network** and **Add more ports to this network**: tick the ports that act as a switch for this network. Devices on any ticked port share its addresses.

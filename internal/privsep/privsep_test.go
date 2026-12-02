@@ -16,9 +16,10 @@ import (
 )
 
 type fake struct {
-	applied string
-	window  time.Duration
-	pending bool
+	applied   string
+	window    time.Duration
+	pending   bool
+	netIfaces []string
 }
 
 func (f *fake) Check(s string) error {
@@ -42,6 +43,10 @@ func (f *fake) Confirm(t string) error {
 	return nil
 }
 func (f *fake) LoadSets(map[string]fw.SetFill) error { return nil }
+func (f *fake) SetNetCounters(ifaces []string) error { f.netIfaces = ifaces; return nil }
+func (f *fake) NetCounters() (map[string]fw.NetCount, error) {
+	return map[string]fw.NetCount{"eth1": {Rx: 7, Tx: 9}}, nil
+}
 func (f *fake) Counters() (map[string]fw.Counter, error) {
 	return map[string]fw.Counter{"rule:a:b:c": {Packets: 3, Bytes: 40}}, nil
 }
@@ -93,6 +98,14 @@ func TestRoundTrip(t *testing.T) {
 	cs, err := c.Counters()
 	if err != nil || cs["rule:a:b:c"].Packets != 3 {
 		t.Fatalf("counters: %v %v", cs, err)
+	}
+	// The counting table for each network is loaded and read through the helper as well.
+	if err := c.SetNetCounters([]string{"eth1", "eth1.20"}); err != nil {
+		t.Fatal(err)
+	}
+	nc, err := c.NetCounters()
+	if err != nil || nc["eth1"].Rx != 7 || nc["eth1"].Tx != 9 {
+		t.Fatalf("network counters: %v %v", nc, err)
 	}
 }
 

@@ -77,7 +77,7 @@ Only warnings and errors show until you tick **Everything**. Choose **From** (ev
 
 The picture uses made-up devices and numbers. Yours will show your own.
 
-**Test my internet**, ping, traceroute and name lookups are here, and so is **Why can't it reach that?** for one device and one site. **DNS check** is here too. These are the only copies, so Internet, Troubleshoot points here. Use **Report on this link** to open a report for the connection you are testing.
+**Test my internet**, ping, traceroute and name lookups are here, and so is **Why can't it reach that?** for one device and one site. **DNS check** is here too. **Check the network counters** shows, side by side for a few seconds, what the exact counters and the kernel's own port counters say for every network, so you can see they agree for your ports and VLANs. These are the only copies, so Internet, Troubleshoot points here. Use **Report on this link** to open a report for the connection you are testing.
 
 ## DNS check
 Pick a device in **DNS check** to see whether it uses NopeWarden's DNS, or also talks to a DNS server on its own, which skips your block lists. It looks at the last 24 hours of that device's lookups and connections. The verdict is one of: **Uses NopeWarden's DNS**, "Also talks to a DNS server directly" (with who, how many connections and about how often), "Tried to skip NopeWarden's DNS and was stopped", or "Not sure" (with the reason).

@@ -22,6 +22,15 @@ export default function VirtualOverride({ d, onSaved }) {
       {on ? (
         <div className="stack">
           <p className="small">On <b>{d.override_network || d.override}</b>. <Button small kind="danger" disabled={busy} onClick={() => set('', 'Back on its own network.')}>Remove the override</Button></p>
+          {nets.length > 1 && (
+            <div className="inline" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+              <Select value={pick || d.override} onChange={setPick} aria-label="Move this device to another network" options={nets.map((n) => ({ value: n.iface, label: `${n.network} (VLAN ${n.vid})` }))} />
+              <Button small kind="primary" disabled={busy || !pick || pick === d.override} onClick={async () => {
+                const n = nets.find((x) => x.iface === pick);
+                if (await confirmBox(`Proceed with caution. NopeWarden will move this device from ${d.override_network || d.override} to ${n?.network} (VLAN ${n?.vid}) at its own port. If a switch or access point between the device and NopeWarden already puts this device, or its Wi-Fi name, on a different VLAN, remove that first or the two will fight.${d.reserved ? ' Its fixed address stays on its old network; set a new one under Fixed address once it has moved.' : ''}`, { title: 'Change the network', yes: 'Change it', danger: false })) { set(pick, 'Moved.'); setPick(''); }
+              }}>Change</Button>
+            </div>
+          )}
           <p className="small muted">It takes effect when the device next asks for an address. Turn its Wi-Fi off and on, or unplug the cable for a moment, to make it immediate.</p>
         </div>
       ) : (

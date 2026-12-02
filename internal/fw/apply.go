@@ -518,6 +518,10 @@ type Controller interface {
 	LoadSets(fills map[string]SetFill) error
 	// Counters reports how often each rule has matched, by the rule's tag.
 	Counters() (map[string]Counter, error)
+	// SetNetCounters loads the table that counts each network's traffic (see netcount.go); an empty
+	// list removes it. NetCounters reads it, and is an error when it is not loaded.
+	SetNetCounters(ifaces []string) error
+	NetCounters() (map[string]NetCount, error)
 }
 
 var _ Controller = (*Applier)(nil)

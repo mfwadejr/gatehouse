@@ -15,13 +15,15 @@ import (
 )
 
 type fakeFW struct {
-	mu       sync.Mutex
-	script   string
-	token    string
-	pending  bool
-	checked  []string
-	sets     map[string]fw.SetFill
-	counters map[string]fw.Counter
+	mu        sync.Mutex
+	script    string
+	token     string
+	pending   bool
+	checked   []string
+	sets      map[string]fw.SetFill
+	counters  map[string]fw.Counter
+	netIfaces []string
+	netCounts map[string]fw.NetCount
 }
 
 func (f *fakeFW) Check(s string) error {
@@ -61,6 +63,24 @@ func (f *fakeFW) LoadSets(fills map[string]fw.SetFill) error {
 		f.sets[k] = v
 	}
 	return nil
+}
+func (f *fakeFW) SetNetCounters(ifaces []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.netIfaces = append([]string(nil), ifaces...)
+	return nil
+}
+func (f *fakeFW) NetCounters() (map[string]fw.NetCount, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.netCounts == nil {
+		return nil, errors.New("the network counters are not loaded")
+	}
+	out := map[string]fw.NetCount{}
+	for k, v := range f.netCounts {
+		out[k] = v
+	}
+	return out, nil
 }
 func (f *fakeFW) Counters() (map[string]fw.Counter, error) {
 	f.mu.Lock()

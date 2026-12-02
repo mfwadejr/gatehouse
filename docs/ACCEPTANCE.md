@@ -349,3 +349,9 @@ Record the machine, the version (Settings, About) and the date at the top of eac
 | 342 | Import and undo (0.9.4.89) | Import: the devices appear with their names, networks (Override column), profiles, groups and reserved addresses; online ones move at once. Undo this import removes the added devices and restores the changed ones. | |
 | 343 | Existing devices (0.9.4.89) | Import a file with a blank Name or Network for an existing device with each of the three choices: update (kept), clear (removed), skip (untouched). | |
 | 344 | Round trip (0.9.4.89) | Import devices, My current devices (or Export with Same as Import), then import that same file: the check says every device already matches. | |
+| 345 | Disk popout (0.9.4.90) | Overview, This machine: select What's using it? A popout shows free space and the three biggest places. See the full breakdown opens Diagnostics. Escape and a click outside close it. Hovering does nothing. Text size matches the card. | |
+| 346 | Exact network counters (0.9.4.90) | Start a large download on a Home device. Default stays at its own idle level instead of showing a few percent of Home's speed. | |
+| 347 | New VLAN counter (0.9.4.90) | Add a VLAN on another port: it gets its own live speed. Remove it and its counter disappears. An untagged port network also counts correctly. | |
+| 348 | Counting table (0.9.4.90) | `nft list ruleset` shows table nw_netcount with only counters (nothing that accepts or drops). It is not in the Firewall rules table. Applying firewall changes does not disturb it. | |
+| 349 | Check the counters (0.9.4.90) | Diagnostics, Tools, Check the network counters: exact and system counters side by side for each network and port, while running a download. | |
+| 350 | Change override (0.9.4.90) | Open a device with an override: pick another network, Change, read the caution box and confirm. The device moves; Remove the override is still red and still works. | |

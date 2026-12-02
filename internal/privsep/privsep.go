@@ -274,6 +274,16 @@ func (s *Server) dispatch(r request) (any, error) {
 		return nil, s.FW.LoadSets(p.Fills)
 	case "fw.counters":
 		return s.FW.Counters()
+	case "fw.netcount.set":
+		var p struct {
+			Ifaces []string `json:"ifaces"`
+		}
+		if err := json.Unmarshal(r.Params, &p); err != nil {
+			return nil, errors.New("bad parameters")
+		}
+		return nil, s.FW.SetNetCounters(p.Ifaces)
+	case "fw.netcount.read":
+		return s.FW.NetCounters()
 	}
 	// Everything that is not the firewall goes to the network side. It answers "unknown method"
 	// itself for names it does not know.
@@ -702,6 +712,18 @@ func (c *Client) LoadSets(fills map[string]fw.SetFill) error {
 func (c *Client) Counters() (map[string]fw.Counter, error) {
 	var out map[string]fw.Counter
 	err := c.call("fw.counters", nil, &out)
+	return out, err
+}
+
+func (c *Client) SetNetCounters(ifaces []string) error {
+	return c.call("fw.netcount.set", struct {
+		Ifaces []string `json:"ifaces"`
+	}{ifaces}, nil)
+}
+
+func (c *Client) NetCounters() (map[string]fw.NetCount, error) {
+	var out map[string]fw.NetCount
+	err := c.call("fw.netcount.read", nil, &out)
 	return out, err
 }
 

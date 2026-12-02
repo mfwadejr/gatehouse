@@ -1,6 +1,17 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.90',
+    title: 'Exact network speeds, a tidier disk popout, and changing an override',
+    items: [
+      'Each network now has its own exact traffic counter. Before, a network sharing a port with others showed a small leftover (for example 3 Mbps on Default while Home ran 80 Mbps). Now every network, port and VLAN is counted the same way, so a large download on one network leaves the others at their own level.',
+      'The counting is done by a separate internal table that only counts and never allows or blocks anything. It does not appear in the Firewall rules table. If it cannot be read, the page falls back to the system counters.',
+      'Diagnostics, Tools has Check the network counters, which compares the exact counters with the system port counters side by side for your own ports and VLANs.',
+      'Overview, This machine: What\'s using it? is now a small popout beside the Disk gauge. It shows free space and the three biggest places, with a See the full breakdown link to Diagnostics. It opens on click and closes on Escape or a click elsewhere. Its text size now matches the rest of the card.',
+      'A device\'s window has a Change button beside Remove the override, so you can move a device with an override to another network in place. A caution box explains what will happen and notes any reserved address.',
+    ],
+  },
+  {
     version: '0.9.4.89',
     title: 'Import devices from a file',
     items: [
