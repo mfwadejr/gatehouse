@@ -1,6 +1,15 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.94',
+    title: 'DNS filtering says what it will actually do',
+    items: [
+      'In a device\'s window, DNS filtering now has two clear choices: Follow its profile and Never filter this device. The first says what it means right now, for example Follow its profile: Work laptops (No filtering). With no profile of its own it says it follows the network\'s profile, or the default.',
+      'Changing the Profile above updates that text at once, so the two always agree. The old Allowed, ads and trackers filtered choice is gone; it never forced filtering on, it only followed the profile. Devices set that way now show Follow its profile, and nothing changes in what is filtered.',
+      'Never filter this device blocks nothing for that device, but its lookups still go through NopeWarden\'s DNS and the servers you chose. Its profile still controls Safe search and Internet off at set hours, and the window says so.',
+    ],
+  },
+  {
     version: '0.9.4.93',
     title: 'Release checks made steadier again',
     items: [

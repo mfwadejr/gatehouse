@@ -151,3 +151,31 @@ func TestDeviceSpeedIsOneSecondAndTotalsStayRight(t *testing.T) {
 		t.Fatalf("%d %s", rc, raw)
 	}
 }
+
+// The device window says which profile "Follow its profile" really means.
+func TestDeviceFilterInfoNamesTheProfileItFollows(t *testing.T) {
+	c, _, _ := siteBox(t, "192.168.1.1/24")
+	a := c.app
+	a.Config.Exec(`INSERT INTO devices(mac,name,last_ip) VALUES('aa:bb:cc:00:00:01','Laptop','192.168.1.50')`)
+	var id int64
+	a.Config.QueryRow(`SELECT id FROM devices WHERE mac='aa:bb:cc:00:00:01'`).Scan(&id)
+	info := a.deviceFilterInfo(id)
+	if _, ok := info["default"].(filterProfile); !ok {
+		t.Fatalf("the default profile should be named: %v", info)
+	}
+	if _, ok := info["network_profile"]; ok {
+		t.Fatalf("no network profile is set yet: %v", info)
+	}
+	var gid int64
+	a.Config.QueryRow(`SELECT id FROM groups WHERE name<>'Default' LIMIT 1`).Scan(&gid)
+	var zone string
+	a.Config.QueryRow(`SELECT z.name FROM zones z JOIN interfaces i ON i.zone_id=z.id WHERE i.ipv4_cidr LIKE '192.168.1.%' LIMIT 1`).Scan(&zone)
+	if gid == 0 || zone == "" {
+		t.Skip("no spare profile or network in this test box")
+	}
+	a.Config.Exec(`INSERT INTO network_profiles(zone,group_id) VALUES(?,?)`, zone, gid)
+	info = a.deviceFilterInfo(id)
+	if np, ok := info["network_profile"].(filterProfile); !ok || np.ID != gid {
+		t.Fatalf("the network's profile should be named: %v", info)
+	}
+}

@@ -294,6 +294,7 @@ func (a *App) registerDeviceViewRoutes() {
 		var pu int64
 		a.Config.QueryRow(`SELECT paused_until FROM devices WHERE id=?`, id).Scan(&pu)
 		res["paused_until"] = pu
+		res["filtering"] = a.deviceFilterInfo(id)
 		_, from, to, pts, _ := a.trafficSeries("1d", []string{mac})
 		res["traffic"] = map[string]any{"from": from, "to": to, "step": 900, "points": pts}
 		api.JSON(w, 200, res)
@@ -408,3 +409,57 @@ func subnetHas(subnet, ip string) bool {
 
 func netipParsePrefix(s string) (netip.Prefix, error) { return netip.ParsePrefix(s) }
 func netipParseAddr(s string) (netip.Addr, error)     { return netip.ParseAddr(s) }
+
+type filterProfile struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Level string `json:"level"`
+}
+
+// deviceFilterInfo says which profile a device's DNS filtering would follow when it has no override:
+// the profile for each id, the default one, and the one set for the device's network, if any. The
+// device window uses it to say plainly what "Follow its profile" means right now.
+func (a *App) deviceFilterInfo(id int64) map[string]any {
+	out := map[string]any{"profiles": []filterProfile{}}
+	list, err := a.profileList()
+	if err != nil {
+		return out
+	}
+	byID := map[int64]filterProfile{}
+	var all []filterProfile
+	for _, p := range list {
+		fp := filterProfile{p.ID, p.Name, p.Level}
+		byID[p.ID] = fp
+		all = append(all, fp)
+		if p.Name == "Default" {
+			out["default"] = fp
+		}
+	}
+	out["profiles"] = all
+	var lastIP string
+	a.Config.QueryRow(`SELECT last_ip FROM devices WHERE id=?`, id).Scan(&lastIP)
+	addr, perr := netip.ParseAddr(lastIP)
+	if perr != nil {
+		return out
+	}
+	rows, err := a.Config.Query(`SELECT i.ipv4_cidr,np.group_id FROM network_profiles np
+		JOIN zones z ON z.name=np.zone JOIN interfaces i ON i.zone_id=z.id WHERE i.ipv4_cidr<>''`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cidr string
+		var gid int64
+		if rows.Scan(&cidr, &gid) != nil {
+			continue
+		}
+		if pf, e := netip.ParsePrefix(cidr); e == nil && pf.Masked().Contains(addr) {
+			if fp, ok := byID[gid]; ok {
+				out["network_profile"] = fp
+			}
+			break
+		}
+	}
+	return out
+}

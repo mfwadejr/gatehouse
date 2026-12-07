@@ -16,10 +16,21 @@ import Profiles, { pauseChoices, whenText } from './Profiles.jsx';
 import { WhyBody } from './Why.jsx';
 import { Button, Card, Empty, Field, Input, Modal, Note, Page, Pill, Segmented, Select, Tabs, ToggleRow, useAction, useToast, fmt, usePortNames } from '../ui.jsx';
 
-const POLICIES = [
-  { value: 'filtered', label: 'Allowed, ads and trackers filtered' },
-  { value: 'unfiltered', label: 'Allowed, no filtering' },
-];
+const LEVEL_WORD = { off: 'No filtering', basic: 'Basic', enhanced: 'Enhanced', custom: 'Custom' };
+const withLevel = (p) => (p ? `${p.name} (${LEVEL_WORD[p.level] || p.level})` : '');
+
+// What "Follow its profile" means for this device right now: its own profile, else its network's, else the default.
+function filteringChoices(info, groupId) {
+  let follow = 'Follow its profile';
+  if (info) {
+    const own = groupId ? (info.profiles || []).find((g) => g.id === groupId) : null;
+    if (own) follow = `Follow its profile: ${withLevel(own)}`;
+    else if (info.network_profile) follow = `Follow the network's profile: ${withLevel(info.network_profile)}`;
+    else if (info.default) follow = `Follow the default: ${LEVEL_WORD[info.default.level] || info.default.level}`;
+    else follow = 'Follow its profile: none set';
+  }
+  return [{ value: 'filtered', label: follow }, { value: 'unfiltered', label: 'Never filter this device' }];
+}
 
 const bytes = (n) => {
   if (!n) return '0 B';
@@ -118,7 +129,7 @@ function Details({ d, groups, sets, onClose, onSaved, onManage }) {
           <Field label="Name"><Input value={f.name} onChange={(v) => setF({ ...f, name: v })} placeholder={d.hostname || 'Give it a friendly name'} /></Field>
           <Field label="Icon"><IconPicker d={d} onChanged={onSaved} /></Field>
           <Field label="Profile" hint={<>Decides which blocklists apply. <button type="button" className="link" onClick={onManage}>Manage profiles</button></>}><Select value={String(f.group_id)} onChange={(v) => setF({ ...f, group_id: Number(v) })} options={[{ value: '0', label: 'Default' }, ...groups.map((g) => ({ value: String(g.id), label: g.name }))]} /></Field>
-          <Field label="DNS filtering"><Select value={f.policy} onChange={(v) => setF({ ...f, policy: v })} options={POLICIES} /></Field>
+          <Field label="DNS filtering" hint={f.policy === 'unfiltered' ? 'Nothing is blocked for this device. Its profile still controls Safe search and Internet off at set hours.' : 'The device setting beats its profile; the profile beats the network\'s.'}><Select value={f.policy} onChange={(v) => setF({ ...f, policy: v })} options={filteringChoices(det?.filtering, f.group_id)} /></Field>
           <Field label="Pause the internet" hint={whenText(det?.paused_until) || 'Cuts this device off from the internet for a while. It comes back by itself.'}>
             <div className="inline" style={{ gap: 'var(--space-1-5)', flexWrap: 'wrap' }}>
               {det?.paused_until * 1000 > Date.now()
