@@ -89,10 +89,11 @@ func TestHardwareFanStates(t *testing.T) {
 	defer func() { hwmonRoot = old }()
 	at, restore := hwClock(t)
 	defer restore()
+	mode := "2"
 	fan := func(raw, pwm string) {
 		hwWrite(t, root, "hwmon0", map[string]string{"name": "coretemp", "temp1_input": "30000", "temp1_label": "Package id 0"})
 		hwWrite(t, root, "hwmon1", map[string]string{"name": "w83627dhg", "temp1_input": "31000",
-			"fan1_input": raw, "pwm1": pwm, "pwm1_enable": "2", "fan3_input": "0", "pwm3": "130", "pwm3_enable": "2"})
+			"fan1_input": raw, "pwm1": pwm, "pwm1_enable": mode, "fan3_input": "0", "pwm3": "130", "pwm3_enable": "2"})
 	}
 	a := &App{}
 	state := func() hwFan {
@@ -136,21 +137,51 @@ func TestHardwareFanStates(t *testing.T) {
 	if f := state(); f.State != "operational" {
 		t.Fatalf("%+v", f)
 	}
-	// The board asks for speed and the fan reads zero: failed after a short wait, not at once.
+	// The chip runs the fan itself (mode 2) and it reads zero: the chip may have stopped it on purpose,
+	// so it is not failed for a long time.
 	at(17 * time.Minute)
 	fan("0", "130")
 	if f := state(); f.State != "operational" {
 		t.Fatalf("a single zero reading is not a failure: %+v", f)
 	}
-	at(17*time.Minute + 25*time.Second)
+	at(17*time.Minute + 5*time.Minute)
+	fan("0", "130")
+	if f := state(); f.State != "operational" {
+		t.Fatalf("five minutes of zero in the chip's own mode is not a failure yet: %+v", f)
+	}
+	at(17*time.Minute + 11*time.Minute)
 	fan("0", "130")
 	f = state()
 	if f.State != "failed" || f.Word != "Failed" || f.Tone != "bad" {
-		t.Fatalf("%+v", f)
+		t.Fatalf("ten minutes of zero in the chip's own mode: %+v", f)
 	}
 	if c := a.readHardware().Cooling; c == nil || c.Word != "Cooling failed" {
 		t.Fatalf("%+v", c)
 	}
+	// It turns again, then the board itself (manual mode 1) asks for speed and it reads zero: two minutes.
+	at(29 * time.Minute)
+	fan("11000", "130")
+	if f := state(); f.State != "operational" {
+		t.Fatalf("%+v", f)
+	}
+	mode = "1"
+	at(30 * time.Minute)
+	fan("0", "130")
+	state()
+	at(30*time.Minute + 90*time.Second)
+	fan("0", "130")
+	if f := state(); f.State != "operational" {
+		t.Fatalf("under two minutes of zero under manual control is not a failure: %+v", f)
+	}
+	at(30*time.Minute + 125*time.Second)
+	fan("0", "130")
+	if f := state(); f.State != "failed" {
+		t.Fatalf("two minutes of zero under manual control: %+v", f)
+	}
+	mode = "2"
+	at(33 * time.Minute)
+	fan("11000", "130")
+	state()
 	// A fan the board has switched off (0 %) is not failed.
 	at(18 * time.Minute)
 	fan("0", "0")
@@ -280,5 +311,64 @@ func TestHardwareWithoutFanChip(t *testing.T) {
 	r = (&App{}).readHardware()
 	if len(r.Temps) != 0 || len(r.Fans) != 0 {
 		t.Fatalf("%+v", r)
+	}
+}
+
+// A zero is only evidence if the fan has been seen turning at about that speed.
+func TestAFanNeverSeenTurningAtASpeedIsNotCalledFailedForReadingZeroThere(t *testing.T) {
+	s := &hwState{}
+	base := time.Unix(1_800_000_000, 0)
+	for i := 0; i < 30; i++ { // learned at 51 %
+		s.judgeFan("k", 11000, 51, false, base.Add(time.Duration(i)*30*time.Second))
+	}
+	at := base.Add(20 * time.Minute)
+	s.judgeFan("k", 0, 20, false, at) // 20 % was never seen turning
+	if st := s.judgeFan("k", 0, 20, false, at.Add(30*time.Minute)); st != "operational" {
+		t.Fatalf("no baseline at 20 %%: %s", st)
+	}
+	s.judgeFan("k", 0, 51, false, at)
+	if st := s.judgeFan("k", 0, 51, false, at.Add(3*time.Minute)); st != "failed" {
+		t.Fatalf("it turned at 51 %% before: %s", st)
+	}
+}
+
+// A fan that keeps dropping out is said once, then (the second time it drops) once more as one that
+// keeps dropping out, and is quiet until it has read normally for ten minutes.
+func TestFanEventsAreNotRepeatedForAFanThatKeepsDroppingOut(t *testing.T) {
+	a := &App{}
+	t0 := time.Unix(1_800_000_000, 0)
+	f := func(state string) hwReading {
+		return hwReading{Fans: []hwFan{{Key: "k", Name: "Fan 1", Pct: 51, State: state, Raw: 0, Auto: true}}, Temps: []hwTemp{{Kind: "cpu", C: 41, High: 80, State: "ok"}}}
+	}
+	say := a.hwDecide(f("failed"), t0)
+	if len(say) != 1 || say[0][0] != "Fan 1 has failed" || !strings.Contains(say[0][1], "the chip runs it by itself") || !strings.Contains(say[0][1], "Processor 41") {
+		t.Fatalf("%v", say)
+	}
+	if !strings.Contains(say[0][1], "Recent readings:") {
+		t.Fatalf("the event should carry the readings: %v", say)
+	}
+	// Back to normal for two minutes, then it drops again: nothing new.
+	a.hwDecide(f("operational"), t0.Add(time.Minute))
+	a.hwDecide(f("operational"), t0.Add(3*time.Minute))
+	if say := a.hwDecide(f("failed"), t0.Add(4*time.Minute)); len(say) != 0 {
+		t.Fatalf("a repeat inside ten minutes must be quiet: %v", say)
+	}
+	// Once more: now it says it keeps dropping out, once.
+	a.hwDecide(f("operational"), t0.Add(5*time.Minute))
+	a.hwDecide(f("operational"), t0.Add(6*time.Minute))
+	say = a.hwDecide(f("failed"), t0.Add(7*time.Minute))
+	if len(say) != 1 || say[0][0] != "Fan 1 keeps dropping out" {
+		t.Fatalf("%v", say)
+	}
+	a.hwDecide(f("operational"), t0.Add(8*time.Minute))
+	if say := a.hwDecide(f("failed"), t0.Add(9*time.Minute)); len(say) != 0 {
+		t.Fatalf("it says so once: %v", say)
+	}
+	// Normal for ten minutes: the next failure is news again.
+	a.hwDecide(f("operational"), t0.Add(10*time.Minute))
+	a.hwDecide(f("operational"), t0.Add(21*time.Minute))
+	say = a.hwDecide(f("failed"), t0.Add(22*time.Minute))
+	if len(say) != 1 || say[0][0] != "Fan 1 has failed" {
+		t.Fatalf("%v", say)
 	}
 }

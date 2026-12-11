@@ -1,6 +1,15 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.95',
+    title: 'Fewer false fan failures, and fan events that show their evidence',
+    items: [
+      'A fan is now called failed only after about two minutes of reading zero while the board asks it to run (it was 20 seconds), and only at a speed where it has been seen turning before. Boards whose chip runs the fans itself, and may stop a fan on purpose, need ten minutes of zero.',
+      'A fan that keeps dropping out is no longer logged each time. After a failed or slow warning it must read normally for ten minutes before the Logs can say it again, and once it has dropped out a third time the Logs say once that it keeps dropping out.',
+      'Each fan event in the Logs now says what the chip reported, the speed the board asked for, whether the chip runs the fan itself, the processor temperature and the last few readings, so a false alarm can be told from a real one.',
+    ],
+  },
+  {
     version: '0.9.4.94',
     title: 'DNS filtering says what it will actually do',
     items: [

@@ -37,7 +37,9 @@ var (
 	hwLearn      = 10 * time.Minute // after start, a new baseline is still being learned
 	hwSampleGap  = 20 * time.Second // baseline samples are taken at most this often per fan
 	hwDegradeFor = 2 * time.Minute  // how long a fan must stay low before it is called degraded
-	hwFailAfter  = 20 * time.Second // how long a fan must read zero while commanded before it is failed
+	hwFailAfter  = 2 * time.Minute  // how long a fan must read zero while the board commands it, before it is failed
+	hwFailAuto   = 10 * time.Minute // the same when the chip runs the fan itself, which may stop and start it on purpose
+	hwRearm      = 10 * time.Minute // after a failed or degraded fan, how long it must read normally before the Logs can say it again
 	hwNeedN      = 5                // samples in a speed range before it counts as a baseline
 	hwLow        = 0.7              // under this share of its own normal is degraded
 	hwNow        = time.Now
@@ -68,6 +70,19 @@ type hwFan struct {
 	Line  string `json:"line"`  // running at 51 %
 	Test  string `json:"test,omitempty"`
 	TestT string `json:"test_tone,omitempty"`
+	// What the reading was made of, for the Logs. Never sent to the console.
+	Raw  float64 `json:"-"` // the chip's own figure (not rpm)
+	Auto bool    `json:"-"` // the chip, not the board, decides this fan's speed
+}
+
+// hwSample is one 30-second reading of a fan kept for the Logs, so a failure can be read with what
+// came before it.
+type hwSample struct {
+	At   int64
+	Raw  float64
+	Pct  int
+	Auto bool
+	CPU  float64
 }
 
 type hwCooling struct {
@@ -108,7 +123,10 @@ type hwState struct {
 	lowSince map[string]time.Time
 	zeroFrom map[string]time.Time
 	hot      bool
-	warned   map[string]bool // fans already reported in the Logs this episode
+	warned   map[string]bool       // fans already reported in the Logs this episode
+	okSince  map[string]time.Time  // since when a reported fan has read normally again
+	flaps    map[string]int        // times a reported fan dropped out again before it had stayed normal
+	ring     map[string][]hwSample // the last readings of each fan, for the Logs
 	test     *hwTestSaved
 	testing  bool // a test is running in the helper (the watcher is polling)
 }
@@ -211,6 +229,11 @@ func (s *hwState) initLocked() {
 		s.zeroFrom = map[string]time.Time{}
 		s.warned = map[string]bool{}
 	}
+	if s.okSince == nil {
+		s.okSince = map[string]time.Time{}
+		s.flaps = map[string]int{}
+		s.ring = map[string][]hwSample{}
+	}
 }
 
 // hwSave keeps what was learned, if it changed.
@@ -250,7 +273,10 @@ func fanBucketOf(pct int) int {
 
 // judgeFan says how one fan is doing. raw is the chip's own figure (not rpm) and pct what the board
 // commands. It also learns: while the fan is fine, each reading nudges its normal for that speed.
-func (s *hwState) judgeFan(key string, raw float64, pct int, now time.Time) string {
+//
+// auto says the chip runs this fan on its own (thermal cruise): the speed the board reports is then
+// only what it asked for, and the chip may stop and start the fan itself, so a zero proves much less.
+func (s *hwState) judgeFan(key string, raw float64, pct int, auto bool, now time.Time) string {
 	s.initLocked()
 	if s.start.IsZero() {
 		s.start = now
@@ -272,12 +298,21 @@ func (s *hwState) judgeFan(key string, raw float64, pct int, now time.Time) stri
 		if up < hwSettle {
 			return "operational"
 		}
+		// A zero is only evidence if the fan has been seen turning at about this speed before.
+		if bk := s.base[key][fanBucketOf(pct)]; bk == nil || bk.N < hwNeedN {
+			delete(s.zeroFrom, key)
+			return "operational"
+		}
 		from, ok := s.zeroFrom[key]
 		if !ok {
 			s.zeroFrom[key] = now
 			return "operational"
 		}
-		if now.Sub(from) >= hwFailAfter {
+		wait := hwFailAfter
+		if auto {
+			wait = hwFailAuto
+		}
+		if now.Sub(from) >= wait {
 			return "failed"
 		}
 		return "operational"
@@ -416,10 +451,14 @@ func (a *App) readHardware() hwReading {
 			key := chip + ":" + filepath.Base(strings.TrimSuffix(f, "_input"))
 			n := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), "fan"), "_input")
 			pct := -1
+			auto := false
 			if p, ok := hwNum(filepath.Join(d, "pwm"+n)); ok {
 				pct = int(math.Round(p * 100 / 255))
-				if en, ok := hwNum(filepath.Join(d, "pwm"+n+"_enable")); ok && en == 0 {
-					pct = 100 // the board has speed control off: full speed
+				if en, ok := hwNum(filepath.Join(d, "pwm"+n+"_enable")); ok {
+					if en == 0 {
+						pct = 100 // the board has speed control off: full speed
+					}
+					auto = en >= 2 // 1 is manual; 2 and above are the chip's own modes
 				}
 				if pct < 0 {
 					pct = 0
@@ -428,12 +467,12 @@ func (a *App) readHardware() hwReading {
 					pct = 100
 				}
 			}
-			state := a.hw.judgeFan(key, v, pct, now)
+			state := a.hw.judgeFan(key, v, pct, auto, now)
 			if !a.hw.seen[key] {
 				continue // an empty header: never turned
 			}
 			tone, word, line := fanWords(state, pct)
-			fan := hwFan{Key: key, Name: "Fan " + n, Pct: pct, State: state, Tone: tone, Word: word, Line: line}
+			fan := hwFan{Key: key, Name: "Fan " + n, Pct: pct, State: state, Tone: tone, Word: word, Line: line, Raw: v, Auto: auto}
 			if a.hw.test != nil {
 				for _, tf := range a.hw.test.Fans {
 					if tf.Key == key {
@@ -545,7 +584,46 @@ func (a *App) hwLoop(ctx context.Context) {
 }
 
 func (a *App) hwWatch(r hwReading) {
+	for _, s := range a.hwDecide(r, hwNow()) {
+		a.event("system", "warning", s[0], s[1])
+	}
+}
+
+// fanEvidence says in plain words what a fan's readings were, so an event in the Logs can be checked
+// against what the chip really reported.
+func (a *App) fanEvidence(f hwFan, cpuC float64, ring []hwSample) string {
+	mode := "the board sets its speed"
+	if f.Auto {
+		mode = "the chip runs it by itself, so it may stop and start the fan on purpose"
+	}
+	cmd := "not known"
+	if f.Pct >= 0 {
+		cmd = fmt.Sprintf("%d %%", f.Pct)
+	}
+	out := fmt.Sprintf(" What it read: the chip's figure was %.0f (never a true speed) when the board asked for %s; %s.", f.Raw, cmd, mode)
+	if cpuC > 0 {
+		out += " Processor " + a.tempText(cpuC) + "."
+	}
+	if n := len(ring); n > 0 {
+		from := 0
+		if n > 8 {
+			from = n - 8
+		}
+		var parts []string
+		for _, x := range ring[from:] {
+			parts = append(parts, fmt.Sprintf("%s %.0f", time.Unix(x.At, 0).Format("15:04"), x.Raw))
+		}
+		out += " Recent readings: " + strings.Join(parts, ", ") + "."
+	}
+	return out
+}
+
+// hwDecide works out what to say in the Logs for this reading. A failed or degraded fan is said once;
+// it can be said again only after it has read normally for hwRearm, so a fan that keeps dropping out
+// is one entry (and, the third time, one that says so), not one every time.
+func (a *App) hwDecide(r hwReading, now time.Time) [][2]string {
 	a.hw.mu.Lock()
+	defer a.hw.mu.Unlock()
 	a.hw.initLocked()
 	var say [][2]string
 	hot, cool := false, true
@@ -567,25 +645,48 @@ func (a *App) hwWatch(r hwReading) {
 	} else if a.hw.hot && cool {
 		a.hw.hot = false
 	}
+	cpuC := 0.0
+	if cpu != nil {
+		cpuC = cpu.C
+	}
 	for _, f := range r.Fans {
+		ring := append(a.hw.ring[f.Key], hwSample{At: now.Unix(), Raw: f.Raw, Pct: f.Pct, Auto: f.Auto, CPU: cpuC})
+		if len(ring) > 40 {
+			ring = ring[len(ring)-40:]
+		}
+		a.hw.ring[f.Key] = ring
 		if f.State == "operational" {
-			delete(a.hw.warned, f.Key)
+			if a.hw.warned[f.Key] {
+				if _, ok := a.hw.okSince[f.Key]; !ok {
+					a.hw.okSince[f.Key] = now
+				}
+				if now.Sub(a.hw.okSince[f.Key]) >= hwRearm {
+					delete(a.hw.warned, f.Key)
+					delete(a.hw.okSince, f.Key)
+					delete(a.hw.flaps, f.Key)
+				}
+			}
 			continue
 		}
 		if a.hw.warned[f.Key] {
+			// Already said. If it had read normally in between, it has dropped out again.
+			if _, back := a.hw.okSince[f.Key]; back {
+				delete(a.hw.okSince, f.Key)
+				a.hw.flaps[f.Key]++
+				if a.hw.flaps[f.Key] == 2 {
+					say = append(say, [2]string{f.Name + " keeps dropping out", "It has read zero or slow again before it stayed normal for " + hwRearm.String() + ". Until it has stayed normal that long this is not said again. It may be a loose connection, a fan the chip stops by itself, or a sensor that reads unreliably." + a.fanEvidence(f, cpuC, ring)})
+				}
+			}
 			continue
 		}
 		a.hw.warned[f.Key] = true
 		if f.State == "failed" {
-			say = append(say, [2]string{f.Name + " has failed", "It was turning and now reads zero while the board asks it to run. Check it is plugged in and not blocked."})
+			say = append(say, [2]string{f.Name + " has failed", "It was turning and now reads zero while the board asks it to run. Check it is plugged in and not blocked." + a.fanEvidence(f, cpuC, ring)})
 		} else {
-			say = append(say, [2]string{f.Name + " is running slower than normal", "It is turning, but slower than it did before at the same speed. It may be clogged with dust or wearing out."})
+			say = append(say, [2]string{f.Name + " is running slower than normal", "It is turning, but slower than it did before at the same speed. It may be clogged with dust or wearing out." + a.fanEvidence(f, cpuC, ring)})
 		}
 	}
-	a.hw.mu.Unlock()
-	for _, s := range say {
-		a.event("system", "warning", s[0], s[1])
-	}
+	return say
 }
 
 // cpuTemp is the processor temperature in degrees Celsius for the front panel, or 0 when unknown.
