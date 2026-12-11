@@ -154,7 +154,7 @@ const ROWS = [
   ['Built-in services', 'firewall/services', 'The services NopeWarden already knows by name', 'known ports list http https ssh dns ntp builtin', 'Built in'],
   ['VPN test addresses', 'vpn', 'The addresses every VPN is checked with', 'mtu packet size probe check ping tunnel health address', 'Test addresses'],
   ['Other recurring jobs', 'updates/schedule', 'When block lists, country lists and other jobs refresh', 'schedule jobs lists countries refresh automatic daily', 'Other recurring jobs'],
-  ['Software updates', 'updates', 'NopeWarden and the system update together from one button', 'update now system packages debian upgrade install', 'Software updates'],
+  ['Software updates', 'updates', 'NopeWarden updates on its own button; system updates wait for your approval', 'update now system packages debian upgrade install', 'Software updates'],
   ['Limits on threat watching', 'threats/settings', 'Processor and memory limits for the watching program', 'cpu memory limit switch off automatically ten minutes', 'Limits'],
   ['Single threat checks', 'threats/rules', 'Find one check by a word or number and switch it off', 'sid rule signature disable enable search suricata check', 'Single checks'],
   ['Threat program log', 'threats/advanced', 'The last lines the watching program wrote', 'suricata log errors not running failed start', 'Program log'],

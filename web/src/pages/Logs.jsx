@@ -129,16 +129,17 @@ export default function Logs({ me }) {
   if (preset.current === null) preset.current = takePreset();
   useEffect(() => { try { sessionStorage.removeItem(PRESET_KEY); } catch { /* ignore */ } }, []);
   const [tab, setTab] = useHashTab('logs', ['log','summary','activity','reports','admin'], 'log');
-  const [q, setQ] = useState(() => hashQuery('q'));
+  const [q, setQ] = useState(() => hashQuery('q') || preset.current.q || '');
   useEffect(() => { setHashQuery('q', q.trim()); }, [q]);
   const words = q.trim().split(/\s+/).filter(Boolean);
   const { data: keepInfo } = useData('/api/logs/usage', { every: 300000 });
-  const [kind, setKind] = useState('');
+  const [kind, setKind] = useState(preset.current.kind || '');
   const [verdict, setVerdict] = useState(preset.current.verdict || '');
   const [hours, setHours] = useState(preset.current.hours || '1');
   const [custom, setCustom] = useState({ from: dtLocal(Date.now() / 1000 - 86400), to: dtLocal(Date.now() / 1000) });
   const [flt, setFlt] = useState(preset.current.flt || {});
   const [rows, setRows] = useState([]);
+  const [wider, setWider] = useState(0);
   const [more, setMore] = useState(false);
   const [meta, setMeta] = useState({ record_allowed: true, record_blocked: true });
   const [live, setLive] = useState(true);
@@ -198,6 +199,14 @@ export default function Logs({ me }) {
   };
 
   useEffect(() => { clearTimeout(t.current); t.current = setTimeout(load, 250); return () => clearTimeout(t.current); }, [load]);
+  // When nothing matches, ask which longer range has something, so the empty message can offer it.
+  useEffect(() => {
+    if (loading || rows.length || hours === 'custom') { setWider(0); return undefined; }
+    let live = true;
+    const p = params(); p.delete('limit');
+    get(`/api/logs/wider?${p}`).then((r) => { if (live) setWider(r.hours || 0); }).catch(() => { if (live) setWider(0); });
+    return () => { live = false; };
+  }, [loading, rows.length, hours, params]);
   const tick = useRef(0);
   useStream(live && tab === 'log' ? ['logs.live', 'dns.live'] : [], () => {
     if (paged.current || Date.now() - tick.current < 1000) return;
@@ -366,7 +375,7 @@ export default function Logs({ me }) {
                 })}
               </tbody>
             </table>
-            {none && <Empty>{q || kind || verdict || chips.length ? 'Nothing matches that search in this time.' : 'Nothing has been recorded yet.'}</Empty>}
+            {none && <Empty>{q || kind || verdict || chips.length ? 'Nothing matches that search in this time.' : 'Nothing has been recorded yet.'}{wider > 0 && <> <button type="button" className="link" onClick={() => setHours(String(wider))}>Nothing in {hours === '1' ? 'the last hour' : 'this range'}. Search the last {wider === 24 ? '24 hours' : wider === 168 ? '7 days' : '30 days'}?</button></>}</Empty>}
           </div>
           {more && <div className="actions"><Button onClick={older}>Show older</Button></div>}
         </Card>

@@ -1,6 +1,18 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.96',
+    title: 'System updates wait for your approval, a live graph, and fixes in Logs',
+    items: [
+      'System (Debian) updates no longer install together with a NopeWarden update. A NopeWarden update installs NopeWarden, plus only a package that version itself needs. Waiting system updates are listed by name on the Updates page and install when you press Install system updates.',
+      'NopeWarden notes whether DNS, DHCP and the internet work just before an update and checks again just after it. If one that worked no longer does, the Updates page and the Logs say so loudly.',
+      'Automatic mode installs NopeWarden\'s own updates only. A new switch on the Schedule tab, Also install system updates automatically, is off until you turn it on. This changes how Automatic worked before, which installed both.',
+      'The Overview internet graph has a new Live range: the last minute, one reading each second, with a pulsing marker. The Overview opens on Live and then remembers the range you picked on that browser.',
+      'In the Overview, each row under What happened now opens that event in Logs with the time range widened so it is there, and Open logs shows the last 24 hours of events. When a Logs search finds nothing, it offers the next longer range that has matches.',
+      'In the disk pop-out, See the full breakdown now scrolls to What is using the disk and briefly highlights it.',
+    ],
+  },
+  {
     version: '0.9.4.95',
     title: 'Fewer false fan failures, and fan events that show their evidence',
     items: [

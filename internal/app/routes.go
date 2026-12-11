@@ -55,6 +55,7 @@ func (a *App) registerRoutes() {
 	a.registerSetRoutes()
 	a.registerSSHRoutes()
 	s.Handle("GET /api/logs", a.logSearch)
+	s.Handle("GET /api/logs/wider", a.logWider)
 	s.HandleAdmin("PUT /api/logs/settings", func(w http.ResponseWriter, r *http.Request, c *api.Ctx) {
 		var in struct {
 			Allowed bool `json:"record_allowed"`

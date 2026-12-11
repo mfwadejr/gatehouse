@@ -16,7 +16,7 @@ Three places hold three kinds of log, so it helps to know which to open:
 - **Admin activity** is who changed what in NopeWarden: sign-ins and failed attempts, and the changes people made, each with who, what, when and from which address. You can search with several words (each must match a person, an action or an address) and choose a time range. The count says how many match and how far back it searched.
 
 ### Events
-- The search box and filters: **Allowed and blocked**, a time range (1 h, 24 h, 7 d, 30 d, or custom), and **Everything**, **Connections**, **Names (DNS)** or **Events**. Live updates can be turned off.
+- The search box and filters: **Allowed and blocked**, a time range (1 h, 24 h, 7 d, 30 d, or custom), and **Everything**, **Connections**, **Names (DNS)** or **Events**. Live updates can be turned off. When a search finds nothing, a link offers the next longer range that does have matches, such as searching the last 24 hours.
 - Your search words are highlighted in each row. The search is part of the address (for example #/logs/log?q=printer), so you can bookmark it or send it to someone.
 - Every row is at most two lines: the app or website on top, the port and service below. **Out through** shows which connection or VPN it left by. Identical neighbouring entries are folded into one row with a count.
 - NopeWarden's own health checks are hidden. To see them, turn on **Show NopeWarden's own checks**.

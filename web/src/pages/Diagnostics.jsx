@@ -227,7 +227,7 @@ function DiskUse() {
   const { data } = useData('/api/system/disk', { every: 60000 });
   const [all, setAll] = useState(false);
   return (
-    <Card title="What is using the disk" desc="The biggest places on this machine's disk, so you can see what to clear if it fills up.">
+    <Card jump="disk-use" title="What is using the disk" desc="The biggest places on this machine's disk, so you can see what to clear if it fills up.">
       {!data ? <Empty>Working it out…</Empty> : !data.parts?.length ? <Empty>Could not work that out.</Empty> : (
         <div className="list">
           {(all ? data.parts : data.parts.slice(0, 3)).map((p) => <div className="item" key={p.name}><div className="fill"><div className="name">{p.name}</div></div><span className="num muted">{fmtBytes(p.bytes)}</span></div>)}

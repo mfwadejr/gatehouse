@@ -140,3 +140,46 @@ func TestDNSRowsShowNetworkAndConnection(t *testing.T) {
 		t.Fatalf("cached lookup: %+v", cached)
 	}
 }
+
+// An empty search can be widened to the next standard range that has matches, and only to one that has.
+func TestLogWiderOffersTheNextRangeWithMatches(t *testing.T) {
+	web, dnsAddr := freeAddr(t), freeAddr(t)
+	a, err := New(Config{DataDir: t.TempDir(), WebAddr: web, DNSAddrs: []string{dnsAddr}, Net: &fakeNet{}, FW: &fakeFW{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	now := time.Now().Unix()
+	ins := func(ago time.Duration, title string) {
+		a.Logs.Exec(`INSERT INTO events(ts,area,severity,actor,title,detail) VALUES(?,?,?,?,?,?)`, now-int64(ago/time.Second), "system", "warning", "system", title, "")
+	}
+	ins(3*time.Hour, "Fan 2 has failed")
+	ins(3*24*time.Hour, "Zebra rule created")
+	ins(10*24*time.Hour, "Old backup finished")
+	wider := func(q string) int {
+		t.Helper()
+		var out struct{ Hours int }
+		rr := newRec()
+		a.logWider(rr, newReq("/api/logs/wider?"+q), nil)
+		decode(t, rr, &out)
+		return out.Hours
+	}
+	if h := wider("hours=1&kind=event&q=fan"); h != 24 {
+		t.Fatalf("fan is 3 hours old: %d", h)
+	}
+	if h := wider("hours=1&kind=event&q=zebra"); h != 168 {
+		t.Fatalf("zebra is 3 days old, so 24 h has nothing and 7 d does: %d", h)
+	}
+	if h := wider("hours=1&kind=event&q=backup"); h != 720 {
+		t.Fatalf("%d", h)
+	}
+	if h := wider("hours=1&kind=event&q=nothingatall"); h != 0 {
+		t.Fatalf("nothing matches in any range: %d", h)
+	}
+	if h := wider("hours=720&kind=event&q=fan"); h != 0 {
+		t.Fatalf("already the widest range: %d", h)
+	}
+	if h := wider("from=1&to=2&q=fan"); h != 0 {
+		t.Fatalf("a custom period is not widened: %d", h)
+	}
+}

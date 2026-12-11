@@ -26,10 +26,12 @@ import (
 const (
 	updateRepoDefault   = "mfwadejr/gatehouse"
 	updateRepoSetting   = "update.repo"
-	updateModeSetting   = "update.mode"        // off, notify or auto
-	updateWindowSetting = "update.window"      // the hour (0 to 23) automatic updates may start
-	updateEverySetting  = "update.check_hours" // how often to look for a new version, in hours
-	updateAutoAtSetting = "update.auto_at"     // when the last automatic attempt began
+	updateModeSetting   = "update.mode"          // off, notify or auto
+	updateOSAutoSetting = "update.os_auto"       // "1": automatic updates also install the operating system updates
+	updateHealthSetting = "update.health_before" // how DNS, DHCP and the internet looked before the run
+	updateWindowSetting = "update.window"        // the hour (0 to 23) automatic updates may start
+	updateEverySetting  = "update.check_hours"   // how often to look for a new version, in hours
+	updateAutoAtSetting = "update.auto_at"       // when the last automatic attempt began
 )
 
 type updates struct {
@@ -60,6 +62,10 @@ func (a *App) updateMode() string {
 
 // updateEvery is how long to wait between looks for a new version: 12 hours unless the owner
 // chose another, never under 1 hour or over 30 days.
+// updateOSAuto is true when the owner chose to let automatic updates install the operating system's
+// updates too. Off by default: those wait until the owner approves the list.
+func (a *App) updateOSAuto() bool { return a.Config.Setting(updateOSAutoSetting, "0") == "1" }
+
 func (a *App) updateEvery() time.Duration {
 	h, err := strconv.Atoi(a.Config.Setting(updateEverySetting, "12"))
 	if err != nil || h < 1 || h > 720 {
@@ -205,11 +211,14 @@ func (a *App) autoInstall(now time.Time) {
 		return
 	}
 	v := a.updateStatus()
-	if !v.Available || v.State != "idle" || v.Working {
+	osAuto := a.updateOSAuto()
+	// Automatic mode covers NopeWarden's own updates; the operating system waits for approval
+	// unless the owner switched its updates on too.
+	if !(v.NopeWardenNew || (osAuto && v.SystemCount > 0)) || v.State != "idle" || v.Working {
 		return
 	}
 	a.Config.SetSetting(updateAutoAtSetting, strconv.FormatInt(now.Unix(), 10))
-	if _, err := a.startAnyUpdate("automatic update", true); err != nil {
+	if _, err := a.startAnyUpdate("automatic update", true, osAuto); err != nil {
 		a.event("system", "warning", "The automatic update could not start", err.Error())
 	}
 }
@@ -231,6 +240,7 @@ func (a *App) reportUpdateResult() {
 			sys += " A restart is needed to finish."
 		}
 	}
+	a.reportHealth()
 	switch {
 	case r.OK && r.From == r.To:
 		a.event("system", "info", "System updates were installed", strings.TrimSpace(sys))
@@ -270,7 +280,9 @@ type updateView struct {
 	KeySet        bool            `json:"key_set"`
 	Repo          string          `json:"repo"`
 	Helper        bool            `json:"helper"`
-	Mode          string          `json:"mode"`        // off, notify or auto
+	Mode          string          `json:"mode"`    // off, notify or auto
+	OSAuto        bool            `json:"os_auto"` // automatic mode also installs system updates
+	Health        *healthView     `json:"health,omitempty"`
 	Window        int             `json:"window"`      // hour automatic updates may start
 	CheckHours    int             `json:"check_hours"` // hours between looks for a new version
 	NeedsReboot   bool            `json:"needs_reboot"`
@@ -332,7 +344,7 @@ func (a *App) updateStatus() updateView {
 	a.upd.mu.Unlock()
 	v := updateView{Current: a.currentVersion(), Latest: latest, Error: errText, State: update.ReadState(a.updateState()),
 		Repo: a.Config.Setting(updateRepoSetting, updateRepoDefault), Helper: a.Net != nil,
-		Mode: a.updateMode(), Window: a.updateWindow(), CheckHours: int(a.updateEvery() / time.Hour), SystemError: sysErr, Checking: checking, Working: working, RunError: runErr}
+		OSAuto: a.updateOSAuto(), Mode: a.updateMode(), Window: a.updateWindow(), CheckHours: int(a.updateEvery() / time.Hour), SystemError: sysErr, Checking: checking, Working: working, RunError: runErr}
 	if !checked.IsZero() {
 		v.CheckedAt = checked.Unix()
 	}
@@ -365,6 +377,7 @@ func (a *App) updateStatus() updateView {
 		v.Result = &res
 	}
 	v.NeedsReboot = rebootNeeded()
+	v.Health = a.healthAfter()
 	if ps, p := a.pairSteps(); p != nil {
 		v.Pair = &pairView{Phase: p.Phase, Target: p.Target, Error: p.Error}
 		if len(ps) > 0 {
@@ -378,10 +391,10 @@ func (a *App) updateStatus() updateView {
 	} else if v.State != "idle" {
 		p, ok := update.ReadPlan(a.updateState())
 		if !ok {
-			p = update.Plan{NopeWarden: true, System: true}
+			p = update.Plan{NopeWarden: true}
 		}
 		act := map[string]string{"starting": "system", "system": "system", "installing": "install", "restarting": "restart", "checking": "health", "rolling-back": "health"}[v.State]
-		if v.State == "starting" && !p.System {
+		if (v.State == "starting" || v.State == "system") && !p.System {
 			act = "install"
 		}
 		v.Steps, v.RollingBack = updateSteps(p, act), v.State == "rolling-back"
@@ -404,6 +417,7 @@ func (a *App) registerUpdateRoutes() {
 			Mode   *string `json:"mode"`
 			Window *int    `json:"window"`
 			Every  *int    `json:"check_hours"`
+			OSAuto *bool   `json:"os_auto"`
 		}
 		if !api.Decode(w, r, &in) {
 			return
@@ -441,6 +455,14 @@ func (a *App) registerUpdateRoutes() {
 			a.Config.SetSetting(updateModeSetting, *in.Mode)
 			a.event(c.User.Username, "info", "Automatic updates set to "+map[string]string{"off": "Off", "notify": "Notify", "auto": "Automatic"}[*in.Mode], "")
 		}
+		if in.OSAuto != nil {
+			v := "0"
+			if *in.OSAuto {
+				v = "1"
+			}
+			a.Config.SetSetting(updateOSAutoSetting, v)
+			a.event(c.User.Username, "info", "Automatic updates "+map[bool]string{true: "now include", false: "no longer include"}[*in.OSAuto]+" operating system updates", "")
+		}
 		if in.Window != nil {
 			a.Config.SetSetting(updateWindowSetting, strconv.Itoa(*in.Window))
 		}
@@ -457,6 +479,7 @@ var reRepoPart = regexpMust(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 func (a *App) updateInstall(w http.ResponseWriter, r *http.Request, c *api.Ctx) {
 	var in struct {
 		Code string `json:"code"`
+		OS   bool   `json:"os"` // the owner approved the operating system updates
 	}
 	if !api.Decode(w, r, &in) {
 		return
@@ -471,7 +494,7 @@ func (a *App) updateInstall(w http.ResponseWriter, r *http.Request, c *api.Ctx) 
 			return
 		}
 	}
-	to, err := a.startAnyUpdate(c.User.Username, false)
+	to, err := a.startAnyUpdate(c.User.Username, false, in.OS)
 	if err != nil {
 		if errors.Is(err, update.ErrBusy) {
 			api.Error(w, http.StatusConflict, err.Error())
@@ -485,7 +508,7 @@ func (a *App) updateInstall(w http.ResponseWriter, r *http.Request, c *api.Ctx) 
 
 // startAnyUpdate updates a running pair the safe way (spare first) when there is a newer NopeWarden,
 // and a single unit, or a system-only update, the ordinary way.
-func (a *App) startAnyUpdate(user string, auto bool) (string, error) {
+func (a *App) startAnyUpdate(user string, auto, withOS bool) (string, error) {
 	if st := a.haLoad(); st != nil && st.Activated && st.PeerFP != "" {
 		a.upd.mu.Lock()
 		rel := a.upd.latest
@@ -497,14 +520,14 @@ func (a *App) startAnyUpdate(user string, auto bool) (string, error) {
 			return rel.Version, nil
 		}
 	}
-	return a.startUpdate(user, auto)
+	return a.startUpdate(user, auto, withOS)
 }
 
 // startUpdate checks that there is something to install and starts the run in the background:
 // the console downloads and checks the package, then hands it to the helper, which installs the
 // system updates first and NopeWarden second. It returns the version being installed (the current
 // one for a run that only updates the operating system).
-func (a *App) startUpdate(user string, auto bool) (string, error) {
+func (a *App) startUpdate(user string, auto, withOS bool) (string, error) {
 	pub, err := a.updateKey()
 	if err != nil {
 		return "", err
@@ -526,7 +549,11 @@ func (a *App) startUpdate(user string, auto bool) (string, error) {
 		a.upd.mu.Unlock()
 		return "", errors.New("there is nothing new to install; check for updates first")
 	}
-	plan := update.Plan{NopeWarden: gh, System: true}
+	if !gh && !withOS {
+		a.upd.mu.Unlock()
+		return "", errors.New("the operating system updates need your approval first")
+	}
+	plan := update.Plan{NopeWarden: gh, System: withOS}
 	a.upd.working, a.upd.plan, a.upd.runErr = true, plan, ""
 	a.upd.step = "system"
 	if gh {
@@ -538,7 +565,8 @@ func (a *App) startUpdate(user string, auto bool) (string, error) {
 		to = rel.Version
 	}
 	go func() {
-		err := a.prepareUpdate(pub, rel, gh)
+		a.saveHealthBefore()
+		err := a.prepareUpdate(pub, rel, gh, withOS)
 		a.upd.mu.Lock()
 		a.upd.working, a.upd.step = false, ""
 		if err != nil {
@@ -546,12 +574,16 @@ func (a *App) startUpdate(user string, auto bool) (string, error) {
 		}
 		a.upd.mu.Unlock()
 		if err != nil {
+			a.Config.SetSetting(updateHealthSetting, "")
 			a.event(user, "warning", "The update could not start", err.Error())
 			return
 		}
 		what := "System updates are being installed."
 		if gh {
-			what = fmt.Sprintf("Installing %s over %s, with the system updates. The console restarts.", to, a.currentVersion())
+			what = fmt.Sprintf("Installing %s over %s. The console restarts.", to, a.currentVersion())
+			if withOS {
+				what = fmt.Sprintf("Installing %s over %s, with the system updates you approved. The console restarts.", to, a.currentVersion())
+			}
 		}
 		a.event(user, "info", "Update started", what)
 	}()
@@ -566,7 +598,7 @@ func (a *App) setStep(id string) {
 
 // prepareUpdate does the console's part: download, check the signature, keep a copy of the
 // settings, and hand over to the helper.
-func (a *App) prepareUpdate(pub []byte, rel *update.Release, gh bool) error {
+func (a *App) prepareUpdate(pub []byte, rel *update.Release, gh, withOS bool) error {
 	if !gh {
 		a.setStep("system")
 		return a.Net.SystemUpdateStart()
@@ -603,5 +635,10 @@ func (a *App) prepareUpdate(pub []byte, rel *update.Release, gh bool) error {
 	bak := filepath.Join(inbox, "config.db.before-update")
 	os.Remove(bak)
 	a.Config.Exec(`VACUUM INTO ?`, bak)
+	if withOS {
+		if err := os.WriteFile(file+".with-os", nil, 0o644); err != nil {
+			return err
+		}
+	}
 	return a.Net.UpdateStart(file)
 }

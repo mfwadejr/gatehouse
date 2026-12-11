@@ -181,7 +181,17 @@ func TestSystemUpdatesAloneAreOffered(t *testing.T) {
 	if m["available"] != true || m["nopewarden_new"] == true {
 		t.Fatalf("%v", m)
 	}
-	if rc, _, raw := c.call("POST", "/api/system/update/install", map[string]any{}); rc != 200 {
+	// The operating system updates never start without the owner's approval.
+	if rc, _, _ := c.call("POST", "/api/system/update/install", map[string]any{}); rc == 200 {
+		t.Fatal("system updates started without approval")
+	}
+	fn.mu.Lock()
+	started := fn.sysStarted
+	fn.mu.Unlock()
+	if started {
+		t.Fatal("the helper was asked to update the system without approval")
+	}
+	if rc, _, raw := c.call("POST", "/api/system/update/install", map[string]any{"os": true}); rc != 200 {
 		t.Fatalf("install: %d %s", rc, raw)
 	}
 	waitFor(t, "the system-only update to start", func() bool { fn.mu.Lock(); defer fn.mu.Unlock(); return fn.sysStarted })
@@ -204,6 +214,9 @@ func TestNopeWardenUpdateIncludesSystemStep(t *testing.T) {
 	want := "download:done verify:done backup:done system:active install:pending restart:pending health:pending"
 	if got != want {
 		t.Fatalf("%s", got)
+	}
+	if n := len(updateSteps(update.Plan{NopeWarden: true}, "install")); n != 6 {
+		t.Fatalf("a NopeWarden-only run should show six steps, not %d", n)
 	}
 	if len(updateSteps(update.Plan{System: true}, "system")) != 1 {
 		t.Fatal("a system-only run should show one step")
@@ -258,5 +271,52 @@ func TestUpdateCheckFrequency(t *testing.T) {
 	a.Config.SetSetting(updateEverySetting, "soon")
 	if a.updateEvery() != 12*time.Hour {
 		t.Fatal("a bad stored value should mean 12 hours")
+	}
+}
+
+// Automatic mode installs NopeWarden's own update only; waiting system updates need approval
+// unless the owner switched them on.
+func TestAutomaticModeLeavesSystemUpdatesAlone(t *testing.T) {
+	c, fn, _ := updBox(t, updServer(t, "0.1.5", true), true)
+	fn.sysUpdates = netd.SystemUpdates{Count: 3, Names: []string{"libc6"}}
+	c.call("POST", "/api/system/update/check", nil)
+	waitFor(t, "the system check", func() bool {
+		_, m, _ := c.call("GET", "/api/system/update", nil)
+		return m["checking"] == false && m["system_count"] == float64(3)
+	})
+	a := c.app
+	if a.updateOSAuto() {
+		t.Fatal("system updates must default to waiting for approval")
+	}
+	a.autoInstall(time.Date(2026, 10, 25, 3, 5, 0, 0, time.Local))
+	time.Sleep(100 * time.Millisecond)
+	fn.mu.Lock()
+	started := fn.sysStarted
+	fn.mu.Unlock()
+	if started {
+		t.Fatal("automatic mode installed system updates nobody approved")
+	}
+	if rc, _, _ := c.call("PUT", "/api/system/update/settings", map[string]any{"os_auto": true}); rc != 200 {
+		t.Fatal("os_auto refused")
+	}
+	if _, m, _ := c.call("GET", "/api/system/update", nil); m["os_auto"] != true {
+		t.Fatalf("%v", m)
+	}
+	a.autoInstall(time.Date(2026, 10, 26, 3, 5, 0, 0, time.Local))
+	waitFor(t, "the approved automatic system update", func() bool { fn.mu.Lock(); defer fn.mu.Unlock(); return fn.sysStarted })
+}
+
+func TestHealthLostNamesWhatStoppedWorking(t *testing.T) {
+	before := healthSnap{DNS: true, DHCP: true, Internet: true}
+	if l := healthLost(before, before); len(l) != 0 {
+		t.Fatalf("%v", l)
+	}
+	l := healthLost(before, healthSnap{DNS: false, DHCP: true, Internet: false})
+	if len(l) != 2 || !strings.Contains(l[0], "DNS") || !strings.Contains(l[1], "internet") {
+		t.Fatalf("%v", l)
+	}
+	// something that was already down is not blamed on the update
+	if l := healthLost(healthSnap{}, healthSnap{}); len(l) != 0 {
+		t.Fatalf("%v", l)
 	}
 }

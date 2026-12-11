@@ -296,7 +296,6 @@ button.wg-member { width: 100%; text-align: left; cursor: pointer; color: inheri
 .usteps li.done span { color: var(--color-status-good); }
 .usteps li.failed { color: var(--color-status-bad); font-weight: 600; }
 .usteps li span { display: inline-block; width: 1.25rem; }
-.ulist { margin: 0 0 .5rem; padding-left: 1.1rem; display: grid; gap: .25rem; }
 
 /* Firewall rules: who and what a rule covers, the picker, and the matrix */
 .chips { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
@@ -973,3 +972,8 @@ button.tag:hover { color: var(--color-text-primary); border-color: var(--color-b
 .suggestlist { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: var(--space-1) 0 0; padding: 0; list-style: none; max-height: 18rem; overflow: auto; background: var(--color-bg-surface); border: var(--border-width-thin) solid var(--color-border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-popover); }
 .suggestlist li { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); cursor: pointer; color: var(--color-text-primary); }
 .suggestlist li.on { background: var(--color-matrix-limited); }
+
+.jumphit { animation: jumphit 2.4s ease-out; scroll-margin-top: 1rem; }
+@keyframes jumphit { 0% { box-shadow: 0 0 0 3px var(--color-accent-fill); } 100% { box-shadow: 0 0 0 3px transparent; } }
+.livedot.pulse i { animation: ovpulse 1.6s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) { .livedot.pulse i, .jumphit { animation: none; } }

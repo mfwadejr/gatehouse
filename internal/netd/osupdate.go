@@ -214,11 +214,15 @@ func lastLine(b []byte, err error) string {
 }
 
 // SystemUpgrade is the system step of an update run, as root, inside the update service. It
-// installs the packages a release needs, then applies the Debian updates for the release the
-// machine is on. If Debian's servers cannot be reached it skips the updates and says so, unless
+// installs the packages a release needs, then, only when full is set (the owner approved the
+// operating system updates), applies the Debian updates for the release the machine is on. A run
+// that needs no package and was not approved to change the system does nothing here. If Debian's servers cannot be reached it skips the updates and says so, unless
 // the release needs a package, in which case it stops before anything is changed.
-func SystemUpgrade(required []string) (update.SystemResult, error) {
+func SystemUpgrade(required []string, full bool) (update.SystemResult, error) {
 	var res update.SystemResult
+	if len(required) == 0 && !full {
+		return res, nil
+	}
 	if err := onDebian13(); err != nil {
 		if len(required) > 0 {
 			return res, err
@@ -269,6 +273,10 @@ func SystemUpgrade(required []string) (update.SystemResult, error) {
 			aptRun(time.Minute, "systemctl", "disable", "--now", "ssh.service")
 		}
 		res.Packages += len(reSetup.FindAllSubmatch(b, -1))
+	}
+	if !full {
+		res.RebootNeeded = update.RebootNeeded()
+		return res, nil
 	}
 	b, err := aptRun(60*time.Minute, "apt-get", aptArgs("--no-remove", "full-upgrade")...)
 	if err != nil {

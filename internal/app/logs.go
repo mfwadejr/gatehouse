@@ -343,6 +343,33 @@ func (a *App) logSearch(w http.ResponseWriter, r *http.Request, c *api.Ctx) {
 		"record_allowed": a.Config.Setting("fw.log_allowed", "1") == "1", "record_blocked": a.Config.Setting("fw.log_drops", "1") == "1"})
 }
 
+// logWider answers an empty search: the next longer range (24 hours, 7 days or 30 days) that has
+// something matching the same search, or 0 when none does. It looks at nothing but the standard
+// ranges, so a search over a custom period is not widened.
+func (a *App) logWider(w http.ResponseWriter, r *http.Request, c *api.Ctx) {
+	q := r.URL.Query()
+	cur, err := strconv.Atoi(q.Get("hours"))
+	if err != nil || cur <= 0 || q.Get("from") != "" || q.Get("to") != "" {
+		api.JSON(w, 200, map[string]any{"hours": 0})
+		return
+	}
+	for _, h := range []int{24, 168, 720} {
+		if h <= cur {
+			continue
+		}
+		r2 := r.Clone(r.Context())
+		q2 := r2.URL.Query()
+		q2.Set("hours", strconv.Itoa(h))
+		q2.Del("before")
+		r2.URL.RawQuery = q2.Encode()
+		if items, _ := a.logItems(r2, 1); len(items) > 0 {
+			api.JSON(w, 200, map[string]any{"hours": h})
+			return
+		}
+	}
+	api.JSON(w, 200, map[string]any{"hours": 0})
+}
+
 // logItems finds the log rows the request's filters match, newest first, at most limit of them.
 func (a *App) logItems(r *http.Request, limit int) ([]LogItem, bool) {
 	q := r.URL.Query()

@@ -44,6 +44,9 @@ func (s *Service) UpdateStart(path string) error {
 		return err
 	}
 	clean := filepath.Clean(path)
+	// The console leaves a note next to the package when the owner approved the system updates too.
+	_, noteErr := os.Lstat(clean + ".with-os")
+	withOS := noteErr == nil
 	if filepath.Dir(clean) != filepath.Clean(UpdateInbox) || !strings.HasSuffix(clean, ".tar.gz") {
 		return errors.New("the update file is not where updates are kept")
 	}
@@ -86,7 +89,7 @@ func (s *Service) UpdateStart(path string) error {
 	if err := os.WriteFile(filepath.Join(UpdateStage, "package.sig"), sig, 0o600); err != nil {
 		return err
 	}
-	return launchUpdate(update.Plan{NopeWarden: true, System: true})
+	return launchUpdate(update.Plan{NopeWarden: true, System: withOS})
 }
 
 // launchUpdate records what the run covers and starts it as its own service.

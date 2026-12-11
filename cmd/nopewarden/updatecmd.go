@@ -38,6 +38,9 @@ func updateApply() {
 		}
 	}
 	from := strings.TrimSpace(readFile(netd.ReleaseFile))
+	plan, havePlan := update.ReadPlan(netd.UpdateState)
+	// The Debian updates only go in when the owner approved them (or the run is only for them).
+	full := p == nil || !havePlan || plan.System
 	fw.ConsolePortFile = "/var/lib/nopewarden/console.port"
 	env := update.Env{
 		StateDir: netd.UpdateState,
@@ -48,7 +51,7 @@ func updateApply() {
 			}
 			return nil
 		},
-		System:       netd.SystemUpgrade,
+		System:       func(req []string) (update.SystemResult, error) { return netd.SystemUpgrade(req, full) },
 		Health:       consoleAnswers,
 		Sleep:        time.Sleep,
 		Now:          time.Now,

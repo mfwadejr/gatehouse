@@ -77,10 +77,10 @@ func TestSystemCheckRefusesOtherDebianReleases(t *testing.T) {
 	if _, err := (&Service{}).SystemCheck(); err == nil || len(l.calls) != 0 {
 		t.Fatalf("looked for updates on the wrong release: %v %v", err, l.calls)
 	}
-	if res, err := SystemUpgrade(nil); err != nil || res.Skipped == "" || len(l.calls) != 0 {
+	if res, err := SystemUpgrade(nil, true); err != nil || res.Skipped == "" || len(l.calls) != 0 {
 		t.Fatalf("%+v %v %v", res, err, l.calls)
 	}
-	if _, err := SystemUpgrade([]string{"keepalived"}); err == nil {
+	if _, err := SystemUpgrade([]string{"keepalived"}, true); err == nil {
 		t.Fatal("a release that needs packages must stop on the wrong Debian release")
 	}
 }
@@ -88,7 +88,7 @@ func TestSystemCheckRefusesOtherDebianReleases(t *testing.T) {
 func TestSystemUpgradeOrderAndCounts(t *testing.T) {
 	l := &aptLog{out: map[string]string{"install --no-install-recommends": "Setting up keepalived (1)\n", "full-upgrade": "Setting up libc6 (2)\nSetting up openssl (3)\n"}}
 	fakeApt(t, l, "13")
-	res, err := SystemUpgrade([]string{"keepalived"})
+	res, err := SystemUpgrade([]string{"keepalived"}, true)
 	if err != nil || res.Packages != 3 {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -105,11 +105,11 @@ func TestSystemUpgradeOrderAndCounts(t *testing.T) {
 func TestSystemUpgradeWhenDebianIsUnreachable(t *testing.T) {
 	l := &aptLog{fail: "update"}
 	fakeApt(t, l, "13")
-	res, err := SystemUpgrade(nil)
+	res, err := SystemUpgrade(nil, true)
 	if err != nil || !strings.Contains(res.Skipped, "could not be reached") {
 		t.Fatalf("the NopeWarden part should still go ahead: %+v %v", res, err)
 	}
-	if _, err := SystemUpgrade([]string{"keepalived"}); err == nil || !strings.Contains(err.Error(), "keepalived") {
+	if _, err := SystemUpgrade([]string{"keepalived"}, true); err == nil || !strings.Contains(err.Error(), "keepalived") {
 		t.Fatalf("a release that needs a package must not go ahead without it: %v", err)
 	}
 }
@@ -117,7 +117,7 @@ func TestSystemUpgradeWhenDebianIsUnreachable(t *testing.T) {
 func TestSystemUpgradeFailureIsReported(t *testing.T) {
 	l := &aptLog{fail: "full-upgrade"}
 	fakeApt(t, l, "13")
-	if _, err := SystemUpgrade(nil); err == nil || !strings.Contains(err.Error(), "it broke") {
+	if _, err := SystemUpgrade(nil, true); err == nil || !strings.Contains(err.Error(), "it broke") {
 		t.Fatalf("%v", err)
 	}
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useData, useStream, useThroughput, put, post } from '../api.js';
-import { Button, Card, Empty, Icon, Note, Page, Pill, Segmented, fmt, Bar, useAction, usePortNames, connLabel } from '../ui.jsx';
+import { Button, Card, Empty, Icon, Note, Page, Pill, Segmented, setJump, fmt, Bar, useAction, usePortNames, connLabel } from '../ui.jsx';
 import { go } from '../App.jsx';
 import { COUNTRIES, MAP_H, MAP_W } from '../worldmap.js';
 import { centreOf } from '../mapgeo.js';
@@ -16,7 +16,8 @@ const regionName = (cc) => { try { return new Intl.DisplayNames(undefined, { typ
 const SERIES = ['var(--color-chart-series-1)', 'var(--color-chart-series-2)', 'var(--color-chart-series-3)', 'var(--color-chart-series-4)'];
 const EVERY = { '1h': 30000, '24h': 300000, '7d': 600000, '30d': 900000 };
 // The short windows come from the live feed, which keeps the last fifteen minutes.
-const LIVE = { '5m': 300, '15m': 900 };
+const LIVE = { live: 60, '5m': 300, '15m': 900 };
+const RANGES = ['live', '5m', '15m', '1h', '24h', '7d', '30d'];
 
 // A number that counts up once when it first appears, then simply follows the value. It does not
 // move for people who ask their browser for less motion.
@@ -75,7 +76,12 @@ function lastOf(arr, n = 2) {
 function Hero({ wanList, links, thr, onStamp }) {
   const pn = usePortNames();
   const [dir, setDir] = useState('both');
-  const [range, setRange] = useState('1h');
+  // Opens on Live and remembers the last choice made in this browser.
+  const [range, setRangeNow] = useState(() => {
+    try { const v = localStorage.getItem('nw.ov.range'); if (RANGES.includes(v)) return v; } catch (e) { /* no storage */ }
+    return 'live';
+  });
+  const setRange = (v) => { setRangeNow(v); try { localStorage.setItem('nw.ov.range', v); } catch (e) { /* no storage */ } };
   const { data: hist } = useData(`/api/overview/history?range=${LIVE[range] ? '1h' : range}`, { every: EVERY[LIVE[range] ? '1h' : range], enabled: !LIVE[range] });
   const enabled = wanList.filter((w) => w.enabled);
   const states = enabled.map((w) => ({ w, l: links[w.name], s: linkState(links[w.name]) }));
@@ -130,7 +136,7 @@ function Hero({ wanList, links, thr, onStamp }) {
   const seriesOf = (w, k) => (LIVE[range] ? (thr?.links?.[w.name]?.[k] || []).slice(-LIVE[range] / (thr?.interval || 1)) : (hist?.series?.[`wan.${w.name}.${k}`] || []).map((p) => p[1]));
   const avgOf = (k) => enabled.reduce((a, w) => { const v = seriesOf(w, k); return a + (v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0); }, 0);
   const peakOf = (k) => enabled.reduce((a, w) => Math.max(a, ...seriesOf(w, k), 0), 0);
-  const RANGE_WORDS = { '5m': 'the last 5 minutes', '15m': 'the last 15 minutes', '1h': 'the last hour', '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' };
+  const RANGE_WORDS = { live: 'the last minute', '5m': 'the last 5 minutes', '15m': 'the last 15 minutes', '1h': 'the last hour', '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' };
   const tone = head.tone;
   return (
     <Card className="ov-hero">
@@ -169,9 +175,10 @@ function Hero({ wanList, links, thr, onStamp }) {
         <div className="spread" style={{ flexWrap: 'wrap' }}>
           <div className="inline">
             <Segmented value={dir} onChange={setDir} options={[{ value: 'rx', label: 'Download' }, { value: 'tx', label: 'Upload' }, { value: 'both', label: 'Both' }]} />
+            {range === 'live' && <span className="livedot small pulse" role="status"><i />Live</span>}
             <span className="small sec inline">{dir === 'both' ? <><span className="dl">▼ Download</span> <span className="ul">▲ Upload</span></> : enabled.map((w, i) => <span key={w.name}><i className="sw" style={{ background: SERIES[i % 4], display: 'inline-block', width: '.65rem', height: '.65rem', borderRadius: 'var(--radius-xs)', marginRight: 'var(--space-1)' }} />{w.name}</span>)}</span>
           </div>
-          <Segmented value={range} onChange={setRange} options={[{ value: '5m', label: '5 min' }, { value: '15m', label: '15 min' }, { value: '1h', label: '1 hour' }, { value: '24h', label: '24 hours' }, { value: '7d', label: '7 days' }, { value: '30d', label: '30 days' }]} />
+          <Segmented value={range} onChange={setRange} options={[{ value: 'live', label: 'Live' }, { value: '5m', label: '5 min' }, { value: '15m', label: '15 min' }, { value: '1h', label: '1 hour' }, { value: '24h', label: '24 hours' }, { value: '7d', label: '7 days' }, { value: '30d', label: '30 days' }]} />
         </div>
         <Chart series={ch.series} from={ch.from} to={ch.to} kind="bits" height={220} marks={marks} label={dir === 'both' ? 'Download and upload speed of all internet connections' : `${dir === 'rx' ? 'Download' : 'Upload'} speed of each internet connection`} />
       </div>
@@ -509,6 +516,10 @@ function BusiestCard({ rows }) {
   );
 }
 
+// The Logs range that reaches back far enough to include an event of this age.
+const logHoursFor = (ts) => { const age = (Date.now() / 1000 - ts) / 3600; return age < 0.9 ? '1' : age < 23 ? '24' : age < 167 ? '168' : '720'; };
+const openInLogs = (spec) => { try { sessionStorage.setItem('gh.logs.preset', JSON.stringify(spec)); } catch (e) { /* no storage */ } go('logs'); };
+
 function HappenedCard({ items }) {
   return (
     <Card title="What happened" desc="Newest first. Repeats are folded together.">
@@ -517,13 +528,13 @@ function HappenedCard({ items }) {
           {items.map((e, i) => (
             <div className={`ov-ev ${e.severity === 'warning' ? 'warn' : ''}`} key={i}>
               <time className="muted small">{new Date(e.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
-              <span>{e.to ? <button type="button" className="link leftalign" onClick={() => go(e.to)}>{e.title}</button> : e.title}{e.detail && <span className="muted small"> · {e.detail}</span>}</span>
+              <span><button type="button" className="link leftalign" onClick={() => openInLogs({ kind: 'event', q: e.title, hours: logHoursFor(e.ts) })}>{e.title}</button>{e.detail && <span className="muted small"> · {e.detail}</span>}{e.to && <> <button type="button" className="link small leftalign" onClick={() => go(e.to)}>Open →</button></>}</span>
               {e.count > 1 ? <Pill>×{e.count}</Pill> : e.tag ? <Pill>{e.tag}</Pill> : <span />}
             </div>
           ))}
         </div>
       )}
-      <button type="button" className="link small leftalign" onClick={() => go('logs')}>Open logs →</button>
+      <button type="button" className="link small leftalign" onClick={() => openInLogs({ kind: 'event', hours: '24' })}>Open logs →</button>
     </Card>
   );
 }
@@ -566,7 +577,7 @@ function DiskPopout({ free, total }) {
         <div className="popout" role="dialog" aria-label="What is using the disk">
           {total > 0 && <div className="prow"><span>Free</span><b>{fmtBytes(free)} of {fmtBytes(total)}</b></div>}
           <DiskParts />
-          <button type="button" className="linkbtn small" onClick={() => { setOpen(false); go('diagnostics/services'); }}>See the full breakdown</button>
+          <button type="button" className="linkbtn small" onClick={() => { setOpen(false); setJump('disk-use'); go('diagnostics/services'); }}>See the full breakdown</button>
         </div>
       )}
     </div>

@@ -49,8 +49,25 @@ export function Icon({ name, size = 18, d }) {
 
 // enter: Enter in a text box of this card does what its one green button does. It is opt-in, so a
 // card with a separate dangerous button (like "Update now") never fires it from an unrelated box.
-export function Card({ title, desc, actions, children, className = '', enter = false }) {
+// A link in one page can ask for a card in another page to be scrolled to and briefly highlighted when
+// that page opens: setJump('disk-use') before navigating, jump="disk-use" on the card.
+let pendingJump = '';
+export const setJump = (id) => { pendingJump = id; };
+
+export function Card({ title, desc, actions, children, className = '', enter = false, jump = '' }) {
   const ref = useRef(null);
+  useEffect(() => {
+    if (!jump || pendingJump !== jump) return undefined;
+    pendingJump = '';
+    const el = ref.current;
+    const t = setTimeout(() => {
+      if (!el) return;
+      el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      el.classList.add('jumphit');
+      setTimeout(() => el.classList.remove('jumphit'), 2400);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [jump]);
   return (
     <section className={`card ${className}`} ref={ref} onKeyDown={enter ? (e) => enterInScope(e, ref.current) : undefined}>
       {(title || actions) && (

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { get, post, put, useData } from '../api.js';
-import { Guard, Button, Card, Field, Form, Input, Modal, Note, Page, Segmented, Select, Tabs, useAction, useCheck, CheckLine, fmt, useStepUp, CodeInput } from '../ui.jsx';
+import { Guard, Button, Card, Field, Form, Input, Modal, Note, Page, Segmented, Select, Tabs, ToggleRow, useAction, useCheck, CheckLine, fmt, useStepUp, CodeInput } from '../ui.jsx';
 import { useHashTab } from '../hashtab.js';
 import { ScheduleEditor, ScheduleTable } from '../ScheduleEditor.jsx';
 import { ReleaseList, plainNotes } from '../whatsnew.jsx';
@@ -26,6 +26,7 @@ function StatusTab({ me, data, reload, goTab }) {
   const [chk, chkGo] = useCheck();
   const [asking, setAsking] = useState(false);
   const [code, setCode] = useState('');
+  const [withOS, setWithOS] = useState(false); // the system updates were approved with this press
   const [job, setJob] = useState(null); // { since } while an update is going on
   const [live, setLive] = useState(null); // fresher status while something is happening
   const [lost, setLost] = useState(false);
@@ -72,11 +73,11 @@ function StatusTab({ me, data, reload, goTab }) {
 
   const everyday = useStepUp().everyday; // a hook: it must run on every render, before any early return
   if (!d) return null;
-  const go = async () => {
-    const r = await run(() => post('/api/system/update/install', { code }));
+  const go = async (os = withOS) => {
+    const r = await run(() => post('/api/system/update/install', { code, os }));
     if (r) { setAsking(false); setCode(''); setOutcome(null); setJob({ since: Math.floor(Date.now() / 1000) - 5 }); }
   };
-  const start = () => { if (everyday) setAsking(true); else go(); };
+  const start = (os) => { setWithOS(os); if (everyday) setAsking(true); else go(os); };
   const l = d.latest;
   const steps = d.steps || [];
   const working = !!job;
@@ -85,7 +86,7 @@ function StatusTab({ me, data, reload, goTab }) {
   const kept = d.result && d.result.ok && Date.now() / 1000 - (d.result.at || 0) < 86400 ? d.result : null;
   const res = outcome?.result || kept;
   return (
-    <Card title="Software updates" desc="NopeWarden and the system underneath it update together, from one button. Nothing is installed until you press Update now, unless you choose Automatic on the Schedule tab. Your settings are kept."
+    <Card title="Software updates" desc="NopeWarden updates on its own button. The system updates underneath it (Debian) wait for your approval, so nothing changes under the router without you seeing the list first. Your settings are kept."
       actions={<Button small disabled={busy || working || d.checking || !d.key_set} onClick={() => chkGo(async () => { await post('/api/system/update/check', {}); await reload(); }, 'Looking for a new version…', 'Checked just now.')}>Check now</Button>}>
       <div className="stack">
         <div className="inline"><span>You are running version <b>{d.current}</b>.</span>{d.checked_at > 0 && <span className="small muted">Checked {fmt.ago(d.checked_at)}</span>}</div>
@@ -112,23 +113,31 @@ function StatusTab({ me, data, reload, goTab }) {
               </Note>
             : <Note tone="bad" title={res?.rolled_back ? 'The update did not work and was undone' : 'The update did not work'}>{res?.error}</Note>)}
         {!working && !outcome && d.result && !d.result.ok && <Note tone="warn" title={d.result.rolled_back ? 'The last update was undone' : 'The last update did not work'}>{d.result.error}</Note>}
-        {!working && d.available && (
-          <Note tone="good" title="Updates are ready">
-            <ul className="ulist">
-              {d.nopewarden_new && l && <li><b>NopeWarden {l.version}</b>{plainNotes(l.notes) && <div style={{ whiteSpace: 'pre-wrap' }} className="small">{plainNotes(l.notes)}</div>}</li>}
-              {d.system_count > 0 && <li><b>{d.system_count} system update{d.system_count === 1 ? '' : 's'}</b>{d.system_names?.length > 0 && <span className="small muted"> ({d.system_names.slice(0, 6).join(', ')}{d.system_count > 6 ? ', …' : ''})</span>}</li>}
-            </ul>
-            <Button kind="primary" disabled={busy || d.state !== 'idle'} onClick={start}>Update now</Button>
+        {!working && d.nopewarden_new && l && (
+          <Note tone="good" title={`NopeWarden ${l.version} is ready`}>
+            {plainNotes(l.notes) && <div style={{ whiteSpace: 'pre-wrap' }} className="small">{plainNotes(l.notes)}</div>}
+            <p className="small muted" style={{ margin: '.5rem 0' }}>This installs NopeWarden only (plus any package this version itself needs). The system updates are separate, below.</p>
+            <Button kind="primary" disabled={busy || d.state !== 'idle'} onClick={() => start(false)}>Update NopeWarden</Button>
           </Note>
         )}
+        {!working && d.system_count > 0 && (
+          <Note tone="warn" title={`${d.system_count} system update${d.system_count === 1 ? ' is' : 's are'} waiting for your approval`}>
+            {d.system_names?.length > 0 && <p className="small" style={{ margin: '0 0 .5rem' }}>{d.system_names.slice(0, 25).join(', ')}{d.system_count > d.system_names.length ? ', …' : ''}</p>}
+            <p className="small muted" style={{ margin: '0 0 .5rem' }}>NopeWarden checks that DNS, DHCP and the internet work before and after, and warns you loudly if anything stops.{d.os_auto ? ' Automatic mode installs these by itself because you switched that on.' : ''}</p>
+            <Button kind="primary" disabled={busy || d.state !== 'idle'} onClick={() => start(true)}>Install system updates</Button>
+          </Note>
+        )}
+        {!working && d.health?.checked && (d.health.lost?.length > 0
+          ? <Note tone="bad" title="After the last update, something stopped working">{d.health.lost.join(' and ')}. It worked before the update.</Note>
+          : <p className="small muted">After the last update, DNS, DHCP and the internet were checked and still worked as before.</p>)}
         {!working && d.key_set && !d.available && !d.error && !d.system_error && !d.checking && d.checked_at > 0 && <p className="muted">Everything is up to date.</p>}
         {d.needs_reboot && !working && <Note tone="warn" title="A restart is needed">The system was updated and needs a restart to finish. The network is down for about a minute while it restarts; pick a moment that suits you.<div style={{ marginTop: '.5rem' }}><Button onClick={() => setRestart(true)}>Restart now</Button></div></Note>}
         <p className="small muted">{d.mode === 'auto' ? `Updates install by themselves at ${hourLabel(d.window)}.` : d.mode === 'notify' ? 'NopeWarden looks for updates and tells you when one is ready.' : 'NopeWarden only looks when you press Check now.'} <button type="button" className="link" onClick={() => goTab('schedule')}>Change when</button></p>
       </div>
       {restart && <PowerModal action="reboot" me={me} onClose={() => setRestart(false)} />}
       {asking && (
-        <Modal title="Install the updates" onClose={() => setAsking(false)}
-          footer={<><Button onClick={() => setAsking(false)}>Cancel</Button><Button kind="primary" disabled={busy || code.length < 6} onClick={go}>Install</Button></>}>
+        <Modal title={withOS ? 'Install the system updates' : 'Install NopeWarden'} onClose={() => setAsking(false)}
+          footer={<><Button onClick={() => setAsking(false)}>Cancel</Button><Button kind="primary" disabled={busy || code.length < 6} onClick={() => go()}>Install</Button></>}>
           <Field label="Code from your authenticator app"><CodeInput value={code} onChange={setCode} autoFocus /></Field>
         </Modal>
       )}
@@ -153,6 +162,9 @@ function ScheduleTab({ data, reload }) {
             <Field label="Start automatic updates at" hint="NopeWarden restarts for about a minute while it updates, so pick a quiet hour (the machine's own clock).">
               <Select value={String(d.window)} onChange={(v) => save({ window: Number(v) })} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourLabel(h) }))} style={{ maxWidth: '10rem' }} />
             </Field>
+          )}
+          {d.mode === 'auto' && (
+            <ToggleRow title="Also install system updates automatically" desc="Off: Automatic mode installs NopeWarden's own updates only, and the system updates wait for you to approve them on the Status tab. On: they install by themselves too." checked={!!d.os_auto} onChange={(v) => save({ os_auto: v })} />
           )}
           <p className="small muted">An update that is ready is always shown at the top of the Overview, whichever you choose here.</p>
         </div>
