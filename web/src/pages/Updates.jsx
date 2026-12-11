@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { get, post, put, useData } from '../api.js';
 import { Guard, Button, Card, Field, Form, Input, Modal, Note, Page, Segmented, Select, Tabs, ToggleRow, useAction, useCheck, CheckLine, fmt, useStepUp, CodeInput } from '../ui.jsx';
 import { useHashTab } from '../hashtab.js';
-import { ScheduleEditor, ScheduleTable } from '../ScheduleEditor.jsx';
+import { ScheduleEditor } from '../ScheduleEditor.jsx';
 import { ReleaseList, plainNotes } from '../whatsnew.jsx';
 import { RELEASES } from '../releasenotes.js';
 import { PowerModal } from './PowerModal.jsx';
@@ -168,9 +168,6 @@ function ScheduleTab({ data, reload }) {
           )}
           <p className="small muted">An update that is ready is always shown at the top of the Overview, whichever you choose here.</p>
         </div>
-      </Card>
-      <Card title="Other recurring jobs" desc="When each of the other jobs looks for something new, such as block lists and country lists. The same controls appear on the page each job belongs to.">
-        <ScheduleTable except={['updates']} />
       </Card>
     </>
   );

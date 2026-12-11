@@ -229,7 +229,7 @@ export default function Firewall({ me }) {
       {tab === 'rules' && <><RulesList ov={ov} rules={(rules || []).filter((r) => !r.countries)} countryRules={countryRules} pickers={pickers} reloadPickers={reloadPickers} reload={all} filter={filter} setFilter={setFilter} startNew={(init) => setNewRule(init)} goPorts={() => setTab('ports')} goTab={setTab} /><AlwaysOn /></>}
       {tab === 'groups' && <GroupsAndLists pickers={pickers} reloadPickers={reloadPickers} reload={all} />}
       {tab === 'services' && <Services part goPorts={() => setTab('ports')} />}
-      {tab === 'ports' && <><NatNotice compact /><Forwards reload={reload} /><UPnPCard /></>}
+      {tab === 'ports' && <><NatNotice /><Forwards reload={reload} /><UPnPCard /></>}
       {tab === 'protection' && <><Note tone="info">The management port, the spare port kept for managing this device, is now under <a href="#/settings/manage">Settings, Managing this device</a>.</Note><Protection ov={ov} reload={reload} /></>}
       {tab === 'countries' && <Countries reload={all} />}
       {tab === 'discovery' && <Discovery reload={all} />}

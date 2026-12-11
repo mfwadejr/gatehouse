@@ -1,6 +1,15 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.97',
+    title: 'A small badge instead of the big warning, and one place for each schedule',
+    items: [
+      'The big yellow Another router sits in front of NopeWarden box is gone from the top of the Internet page. Each connection that outside traffic cannot reach now has a small yellow badge on its row, Behind another router or Shared provider address. Click it to read why and what to do, once, for that connection.',
+      'Port forwards and UPnP show one short note naming every connection affected, with a link to the Internet page, instead of one box per connection.',
+      'Updates, Schedule now covers updates only. The Other recurring jobs card is gone, because block lists, threat rules and country data each already have their schedule on their own page (DNS, Blocking; Threats; Countries). DNS, Blocking gains the Run now button that card used to give it.',
+    ],
+  },
+  {
     version: '0.9.4.96',
     title: 'System updates wait for your approval, a live graph, and fixes in Logs',
     items: [

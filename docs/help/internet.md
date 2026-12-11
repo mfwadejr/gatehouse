@@ -10,7 +10,7 @@ The picture uses made-up devices and numbers. Yours will show your own.
 ## What is on the page
 Tabs along the top: **Connections**, **Speed**, **Speed control**, **Troubleshoot** and **Usage**. Warnings stay above the tabs, and the tab you pick is remembered. **Speed** appears once a connection is switched on. The last three are for administrators.
 
-**Connections** starts with **Traffic on each connection**, which shows what is flowing through each one right now. Below it, **Internet connections** has one row per connection with its state in words (Working, No link, No internet), its port and its delay. **Add connection** adds a second one.
+**Connections** starts with **Traffic on each connection**, which shows what is flowing through each one right now. Below it, **Internet connections** has one row per connection with its state in words (Working, No link, No internet), its port and its delay. A connection that cannot be reached from outside (your provider shares one public address, or another router sits in front) carries a yellow badge, **Behind another router** or **Shared provider address**. Click it for what it means and what to do: bridge mode, forwarding the ports on the other router, or its DMZ. The Port forwards page shows a short note naming the same connections. **Add connection** adds a second one.
 
 Choose **Edit** on a connection to change its **Name**, the port the cable is plugged into, and **How does your provider connect you?** (**Automatic**, **Username and password** or **Fixed address**). **Who is your provider?** fills in the usual settings for well-known providers. Advanced options include **VLAN number**, **IPv6**, **Check by**, **Order**, **Share of traffic** and **Packet size (MTU)**.
 

@@ -7,7 +7,7 @@ import SpeedTest from './SpeedTest.jsx';
 import SpeedControl from './SpeedControl.jsx';
 import { Button, Card, Empty, Field, Input, Modal, NumberInput, Note, Page, Pill, Segmented, Select, Tabs, ToggleRow, useAction, useToast, fmt, usePortNames , useDelayedDelete } from '../ui.jsx';
 import { linkState, linkMeasure } from '../linkstate.js';
-import NatNotice from '../natnotice.jsx';
+import { NatBadge, NatModal, useNat } from '../natnotice.jsx';
 import { DataUse, IspReport } from './IspReport.jsx';
 import { PROVIDERS } from '../providers.js';
 import PauseInternet from './PauseInternet.jsx';
@@ -159,6 +159,8 @@ const readTab = (tabs) => {
 export default function Internet({ me }) {
   const delayedDelete = useDelayedDelete();
   const pn = usePortNames();
+  const nat = useNat();
+  const [natOpen, setNatOpen] = useState('');
   const { data: wd, reload: rw } = useData('/api/net/wans', { topics: ['net.status'] });
   const { data: ifs, reload: ri } = useData('/api/net/interfaces', { topics: ['net.status'] });
   const { data: st, reload: rs } = useData('/api/net/status', { topics: ['net.status'], every: 4000 });
@@ -199,7 +201,7 @@ export default function Internet({ me }) {
       {wd && ifs && isNew && <QuickSetup ports={ports} found={found} onDone={all} />}
       {!stat?.helper && stat && <Note tone="warn" title="Network changes are unavailable">The network helper is not running, so connections can be viewed but not changed.</Note>}
 
-      <NatNotice />
+      {natOpen && nat.byName[natOpen] && <NatModal link={nat.byName[natOpen]} onClose={() => setNatOpen('')} />}
       {showTabs && <Tabs value={tab} onChange={choose} tabs={tabs} />}
       {(!showTabs || tab === 'connections') && wans.length > 0 && <Traffic wans={wans} links={links} />}
       {(!showTabs || tab === 'connections') && (wans.length > 0 || !isNew) ? (
@@ -213,7 +215,7 @@ export default function Internet({ me }) {
                 return (
                   <div className="item" key={w.id}>
                     <div>
-                      <div className="name">{w.name} {!w.enabled && <Pill>Off</Pill>}</div>
+                      <div className="name">{w.name} {!w.enabled && <Pill>Off</Pill>} {nat.byName[w.name] && <NatBadge link={nat.byName[w.name]} onClick={() => setNatOpen(w.name)} />}</div>
                       <div className="meta">{pn(w.iface).startsWith(`${w.name} (`) ? w.iface : pn(w.iface)}{w.vlan ? ` · VLAN ${w.vlan}` : ''} · {TYPES.find((t) => t.value === w.type)?.label}{links[w.name]?.gateway ? ` · gateway ${links[w.name].gateway}` : ''}{measure ? ` · ${measure}` : ''}</div>
                       {ls.detail && ls.tone === 'bad' && <div className="small errtext">{ls.detail}</div>}
                     </div>

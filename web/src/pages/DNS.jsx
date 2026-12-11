@@ -433,7 +433,7 @@ function Lists() {
     <>
       <Card title="Ad, tracker and malware lists" desc="Lists of ad, tracker and malware names. Blocked names get no answer. Blocks for an app, category or site use the App and category lists on the Protection page." actions={<Button small icon="plus" onClick={() => setAdd(true)}>Add list</Button>}>
         {sum?.unique_blocked > 0 && <p className="small muted">Different names blocked across all lists: <b>{fmt.n(sum.unique_blocked)}</b>. A name that is on two lists counts once.</p>}
-        <ScheduleEditor id="lists" label="How often to refresh the lists" hideRun />
+        <ScheduleEditor id="lists" label="How often to refresh the lists" />
         <div className="list">
           {<Limited items={(lists || [])} noun="lists" render={(l) => (
             <div className="item" key={l.id}>

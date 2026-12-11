@@ -54,7 +54,7 @@ export default function UPnPCard() {
   const missing = data.missing || [];
   return (
     <>
-      <NatNotice compact />
+      <NatNotice />
       <Card title="Let devices open ports by themselves (UPnP)" desc="A game console or media app asks for a port and NopeWarden opens it for that device only, for a limited time. For a known app such as Plex, a port forward above is more reliable.">
         <div className="stack">
           <Field label="How do you want to allow it?">
