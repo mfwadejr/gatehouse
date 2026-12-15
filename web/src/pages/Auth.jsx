@@ -51,7 +51,7 @@ export function Setup({ onDone }) {
   );
 }
 
-export function Login({ onSession, prefill }) {
+export function Login({ onSession, prefill, notice }) {
   const [u, setU] = useState(prefill?.u || '');
   const [p, setP] = useState(prefill?.p || '');
   const [ticket, setTicket] = useState('');
@@ -86,6 +86,7 @@ export function Login({ onSession, prefill }) {
             <CodeInput value={code} onChange={setCode} onComplete={(c) => go(c)} autoFocus invalid={!!err} />
           </Field>
         )}
+        {notice && !err && <Note tone="warn">{notice}</Note>}
         {err && <Note tone="bad">{err}</Note>}
         <Button kind="primary" type="submit" disabled={busy}>{ticket ? 'Verify' : 'Sign in'}</Button>
       </form>

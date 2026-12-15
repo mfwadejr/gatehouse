@@ -853,3 +853,60 @@ func summaryFor(ex Explanation, who []string, asked int) string {
 	}
 	return "Not blocked. No list contains it."
 }
+
+// Preview is what a list would add, worked out without changing anything.
+type Preview struct {
+	Names  int    `json:"names"`  // distinct names the list blocks
+	New    int    `json:"new"`    // of those, names nothing already blocks (a blocked parent counts)
+	Format string `json:"format"` // the syntax found
+	Bytes  int64  `json:"bytes"`
+}
+
+// Preview downloads a list and counts the names it would add beyond what the lists in use already
+// block. Nothing is stored and nothing is switched on.
+func (m *Manager) Preview(ctx context.Context, raw, format string) (Preview, error) {
+	var p Preview
+	if err := validListURL(raw, m.AllowPrivate); err != nil {
+		return p, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+	if err != nil {
+		return p, err
+	}
+	req.Header.Set("User-Agent", "NopeWarden/1.0")
+	resp, err := m.http.Do(req)
+	if err != nil {
+		return p, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return p, fmt.Errorf("server answered %s", resp.Status)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxListBytes+1))
+	if err != nil {
+		return p, err
+	}
+	if len(body) > maxListBytes {
+		return p, fmt.Errorf("list is larger than %d MB", maxListBytes>>20)
+	}
+	p.Bytes = int64(len(body))
+	ix := m.eng.get().ix
+	seen := map[string]bool{}
+	stats, err := Parse(strings.NewReader(string(body)), format, func(r Rule) {
+		if r.Allow || seen[r.Domain] {
+			return
+		}
+		seen[r.Domain] = true
+		if _, _, blocked := ix.Lookup(r.Domain, ^uint64(0)); !blocked {
+			p.New++
+		}
+	})
+	if err != nil {
+		return p, err
+	}
+	p.Names, p.Format = len(seen), stats.Format
+	if p.Names == 0 {
+		return p, fmt.Errorf("no usable entries found (%d lines skipped)", stats.Skipped)
+	}
+	return p, nil
+}

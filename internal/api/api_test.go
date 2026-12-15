@@ -249,6 +249,10 @@ func TestStreamSurvivesQuietPeriodsOverHTTP2(t *testing.T) {
 	if strings.Count(got, "keepalive") < 4 {
 		t.Fatalf("expected several keepalives, got %q", got)
 	}
+	// The page watches for a real ping event, not only the comment.
+	if strings.Count(got, "event: ping") < 3 {
+		t.Fatalf("expected a ping event with each keepalive, got %q", got)
+	}
 }
 
 func TestOnlyTheTerminalPageMayBeFramedOrWriteInlineStyles(t *testing.T) {

@@ -1,6 +1,20 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.98',
+    title: 'Browse lists, a fix for the freezing console, simpler site links, and tidier screens',
+    items: [
+      'DNS, Blocking has a new Browse lists button. It opens a short catalog of lists that fill the gaps your starting lists leave: scams and malware, trackers and spying, and a little more for ads. Each says what it blocks, how big it is, where it comes from and carries Firebog\'s green tick. Preview shows how many new names it would add without turning anything on, and Add installs it. Nothing outside is contacted until you press one of them.',
+      'The Malware and phishing list used by profiles stopped downloading because abuse.ch put its URLhaus file behind a sign-in on 21 October. It now uses an open malware list, in the same place, so the profiles that chose it keep it.',
+      'The console no longer freezes or throws you back to the sign-in page by mistake. Every request has a time limit, a slow answer at startup shows Can\'t reach NopeWarden, retrying instead of the sign-in page, a session that really ended says You were signed out, and the live connection is watched: if it goes quiet it is reopened and the page refreshes. The page also refreshes when a tab or your Mac wakes up, and a small banner says when it has lost contact.',
+      'Site-to-site links are simpler. While you type the other site\'s network, NopeWarden warns at once if it uses the same range as one here. Linked sites has a Test the link button that says in plain steps what works and what to look at. For a router from another maker, the values to enter come with that router\'s names and a Copy button on each. One link works in both directions, and it keeps itself alive so it resumes after an internet drop.',
+      'The Another router sits in front of NopeWarden window no longer names a maker. It lists your port forwards when you have some, says so when you have none, and explains UPnP when it is on.',
+      'Networks has a red Remove in the edit window and at the end of each row of the table, as the cards already had. The help page also says that an empty network can show a tiny blip when NopeWarden checks it.',
+      'The UPnP card is laid out in order: the safety note first, the UPnP switch with a line that says its state, then 1. Who can use it and 2. Which internet connection. Add a device opens the picker only when you press it.',
+      'A highlight after a link or a search result now stays until you move the mouse (after about two seconds) and then fades, instead of vanishing at once.',
+    ],
+  },
+  {
     version: '0.9.4.97',
     title: 'A small badge instead of the big warning, and one place for each schedule',
     items: [

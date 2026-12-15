@@ -1,6 +1,6 @@
 import { AttentionProvider, useAttention, levelText } from './attention.jsx';
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ApiError, get, post, setCsrf, useData } from './api.js';
+import { ApiError, get, post, setCsrf, useData, useLost } from './api.js';
 import { Guard, Icon, Loading, Segmented } from './ui.jsx';
 import { Logo } from './logo.jsx';
 import { Enrol, Login, Setup } from './pages/Auth.jsx';
@@ -151,6 +151,7 @@ function Shell({ me, onSignOut, reloadMe }) {
     ro.observe(navRef.current);
     return () => ro.disconnect();
   }, [place]);
+  const lost = useLost();
   const { data: upd } = useData('/api/system/update', { every: 600000 });
   useSearchShortcut(useCallback(() => setFinding(true), []));
   const initials = (me.user.username || '?').slice(0, 2).toUpperCase();
@@ -179,6 +180,7 @@ function Shell({ me, onSignOut, reloadMe }) {
       </aside>
       <main className="main" id="main">
         {ha?.standby && <div className="note warn" role="status" style={{ margin: 'var(--space-3)' }}><div><strong>This is the standby unit.</strong> Settings are read-only here; make changes on the active unit{ha.peer_addr ? ` (${ha.peer_addr})` : ''}. <a href="#/settings">High availability</a></div></div>}
+        {lost && <div className="note warn" role="status" style={{ margin: 'var(--space-3)' }}><div>Lost connection to NopeWarden. Reconnecting...</div></div>}
         <FailbackPrompt ha={ha} onChanged={reloadHa} />
         <WaitingBadge />
         <Guard key={page.id} what="This page"><Suspense fallback={<Loading />}><Page me={me} reloadMe={reloadMe} /></Suspense></Guard>
@@ -214,18 +216,32 @@ export default function App() {
       }
       setState({ kind: 'app', me });
     } catch (e) {
+      // Only a real "not signed in" answer shows the sign-in page. A slow or busy console, a timeout
+      // or a server error keeps the session and tries again by itself.
       if (e instanceof ApiError && e.status === 401) setState({ kind: 'login' });
-      else setState({ kind: 'login' });
+      else setState({ kind: 'retry' });
     }
   }, []);
   useEffect(() => { boot(); }, [boot]);
+  useEffect(() => {
+    if (state.kind !== 'retry') return undefined;
+    const t = setTimeout(boot, 3000);
+    return () => clearTimeout(t);
+  }, [state.kind, boot]);
+  // A session that ends while the console is open is announced once, and the sign-in page opens.
+  useEffect(() => {
+    const out = () => { setCsrf(''); setState((s) => (s.kind === 'app' ? { kind: 'login', notice: 'You were signed out. Sign in again to carry on.' } : s)); };
+    window.addEventListener('gh-signedout', out);
+    return () => window.removeEventListener('gh-signedout', out);
+  }, []);
 
   const signOut = async () => { try { await post('/api/auth/logout'); } catch { /* ignore */ } setCsrf(''); setState({ kind: 'login' }); };
 
   if (state.kind === 'boot') return <div className="auth"><Loading /></div>;
+  if (state.kind === 'retry') return <div className="auth"><div className="stack" style={{ alignItems: 'center' }}><Loading /><span className="muted">Can't reach NopeWarden, retrying...</span></div></div>;
   if (state.kind === 'installer') return <Installer info={state.info} />;
   if (state.kind === 'setup') return <Setup onDone={(u, p) => { setPrefill({ u, p }); setState({ kind: 'login' }); }} />;
-  if (state.kind === 'login') return <Login prefill={prefill} onSession={() => { setPrefill(null); boot(); }} />;
+  if (state.kind === 'login') return <Login prefill={prefill} notice={state.notice} onSession={() => { setPrefill(null); boot(); }} />;
   if (state.kind === 'wizard') return <Wizard me={state.me} data={state.data} onDone={boot} />;
   if (state.kind === 'enrol') return <Enrol onDone={boot} />;
   return <AttentionProvider><ChangeProvider me={state.me}><Shell me={state.me} onSignOut={signOut} reloadMe={boot} /></ChangeProvider></AttentionProvider>;

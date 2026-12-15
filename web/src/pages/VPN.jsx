@@ -59,6 +59,98 @@ function FileDrop({ onText, accept, label }) {
   );
 }
 
+
+// Tells a person at once when the other site uses the same range as this one, before anything is made.
+function useRangeCheck(lans, code) {
+  const [res, setRes] = useState(null);
+  const key = JSON.stringify([lans, code]);
+  useEffect(() => {
+    if (!lans.length && !code.trim()) { setRes(null); return undefined; }
+    let alive = true;
+    const t = setTimeout(() => {
+      post('/api/vpn/site/check', { remote_lans: lans, code }).then((r) => { if (alive) setRes(r); }, () => { if (alive) setRes(null); });
+    }, 400);
+    return () => { alive = false; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return res;
+}
+
+function RangeNote({ res }) {
+  if (!res) return null;
+  if (res.clash?.length) {
+    return (
+      <Note tone="bad" title="These two sites use the same addresses">
+        <div className="stack">
+          {res.clash.map((c) => <span key={c.remote}>{c.text}</span>)}
+          {res.ours?.length > 0 && <span className="small">Networks here: {res.ours.join(', ')}</span>}
+        </div>
+      </Note>
+    );
+  }
+  return res.ours?.length ? <span className="small muted">Networks here: {res.ours.join(', ')}. The other site must use different ranges, and does.</span> : null;
+}
+
+// What to enter on the other router, with the words that router uses for each value and a Copy
+// button on each. The values are the same whatever the maker; only the names differ.
+const SHEETS = {
+  generic: { label: 'Any router', fields: ['Interface address', 'Peer public key', 'Pre-shared key', 'Endpoint', 'Allowed IPs', 'Persistent keepalive'], note: 'Use the names your router has for these. A WireGuard file with all of them is below.' },
+  unifi: { label: 'UniFi', fields: ['Address (tunnel address)', 'Public Key (of the peer)', 'Preshared Key', 'Endpoint (address and port)', 'Allowed IPs', 'Persistent Keepalive'], note: 'In UniFi Network, add a WireGuard VPN client under VPN and paste these in. Then add a route for this site\'s networks so UniFi sends them through the tunnel. Menu names change between versions.' },
+  pfsense: { label: 'pfSense / OPNsense', fields: ['Interface address (tunnel address)', 'Peer public key', 'Pre-shared key', 'Endpoint (address and port)', 'Allowed IPs', 'Keep alive'], note: 'Add a WireGuard tunnel and a peer, assign the interface, then allow this site\'s networks in its firewall rules and add routes if it does not.' },
+  mikrotik: { label: 'MikroTik', fields: ['IP address on the WireGuard interface', 'public-key', 'preshared-key', 'endpoint-address and endpoint-port', 'allowed-address', 'persistent-keepalive'], note: 'Add the peer under WireGuard, give the interface the address, and add routes for this site\'s networks.' },
+};
+
+function Copyable({ label, value }) {
+  const [done, setDone] = useState(false);
+  return (
+    <div className="item">
+      <div className="fill"><div className="small muted">{label}</div><div className="mono" style={{ wordBreak: 'break-all' }}>{value}</div></div>
+      <div className="actions"><Button small onClick={() => { navigator.clipboard?.writeText(value); setDone(true); setTimeout(() => setDone(false), 1500); }}>{done ? 'Copied' : 'Copy'}</Button></div>
+    </div>
+  );
+}
+
+function ValueSheet({ r }) {
+  const [maker, setMaker] = useState('generic');
+  const sh = SHEETS[maker];
+  const values = [r.their_address, r.our_public_key, r.psk, r.our_endpoint || '(not needed if this router has a fixed address you gave NopeWarden)', (r.their_allowed_ips || []).join(', '), String(r.keepalive)];
+  return (
+    <div className="stack">
+      <Field label="The other router is">
+        <Segmented value={maker} onChange={setMaker} options={Object.entries(SHEETS).map(([k, v]) => ({ value: k, label: v.label }))} />
+      </Field>
+      <p className="small muted">{sh.note}</p>
+      <div className="list">{sh.fields.map((f, i) => <Copyable key={f} label={f} value={values[i]} />)}</div>
+    </div>
+  );
+}
+
+// Walks a person through whether the link is really working.
+function SiteTest({ v, onClose }) {
+  const [res, setRes] = useState(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(true);
+  const test = () => {
+    setBusy(true); setErr('');
+    post(`/api/vpn/site/${v.id}/test`).then(setRes, (e) => setErr(e.message)).finally(() => setBusy(false));
+  };
+  useEffect(test, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Modal title={`Test the link to ${v.label}`} onClose={onClose} footer={<><Button disabled={busy} onClick={test}>Test again</Button><Button kind="primary" onClick={onClose}>Done</Button></>}>
+      <div className="stack">
+        {busy && !res && <span className="muted">Testing...</span>}
+        {err && <Note tone="bad">{err}</Note>}
+        {res && (
+          <>
+            <Note tone={res.ok ? 'good' : 'warn'} title={res.ok ? 'Working' : 'Not working yet'}>{res.summary}</Note>
+            <ul className="notes">{res.steps.map((st, i) => <li key={i}>{st.ok ? 'OK: ' : 'Not yet: '}{st.text}</li>)}</ul>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 function OtherResult({ r, onClose }) {
   const [copied, setCopied] = useState(false);
   const text = [
@@ -77,7 +169,9 @@ function OtherResult({ r, onClose }) {
     <Modal title="Enter this on the other router" onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
       <div className="stack">
         <Note tone="warn" title="Shown only once">The pre-shared key below protects the link. Copy it now.</Note>
-        <p className="sec small">Add a peer on the other router with these details. The names differ between makers, but the values are the same. NopeWarden has set up its side, including the routes and firewall rules.</p>
+        <p className="sec small">Add a peer on the other router with these details. The names differ between makers, but the values are the same. NopeWarden has set up its side, including the routes and firewall rules. When you are done, press Test the link on the Linked sites card.</p>
+        <ValueSheet r={r} />
+        <strong>Or as one WireGuard file</strong>
         <textarea className="in mono" rows={11} readOnly value={text} onFocus={(e) => e.target.select()} />
         <div className="actions">
           <Button onClick={() => { navigator.clipboard?.writeText(text); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
@@ -124,6 +218,8 @@ function AddVPN({ endpoint, onClose, onDone }) {
   const [warn, setWarn] = useState('');
   const [copied, setCopied] = useState(false);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
+  const siteRange = useRangeCheck(goal === 'site' ? (f.siteMode === 'create' ? [f.remote_lan] : []) : goal === 'other' ? f.other_lans.split(/[\s,]+/).filter(Boolean) : [], goal === 'site' && f.siteMode !== 'create' ? f.code : '');
+  const clash = !!siteRange?.clash?.length;
 
   const save = async () => {
     let path; let body;
@@ -204,7 +300,7 @@ function AddVPN({ endpoint, onClose, onDone }) {
         <Modal title="Take this code to the other site" onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
           <div className="stack">
             <Note tone="warn" title="Shown only once">The code contains the secret keys for the link. Anyone who has it can join the link, so send it privately.</Note>
-            <p className="sec">On the other NopeWarden, open VPN, choose Add a VPN, then Join two sites together, pick I have a code, and paste this in. The link then works in both directions with nothing else to set up.</p>
+            <p className="sec">On the other NopeWarden, open VPN, choose Add a VPN, then Join two sites together, pick I have a code, and paste this in. The link then works in both directions with nothing else to set up. Afterwards, press Test the link on either site to check it.</p>
             <textarea className="in mono" rows={6} readOnly value={made.code} onFocus={(e) => e.target.select()} />
             <div className="actions">
               <Button onClick={() => { navigator.clipboard?.writeText(made.code); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
@@ -224,7 +320,7 @@ function AddVPN({ endpoint, onClose, onDone }) {
     const create = f.siteMode === 'create';
     return (
       <Modal title="Join two sites" onClose={onClose}
-        footer={<><Button onClick={() => setGoal('')}>Back</Button><Button kind="primary" disabled={busy || (create ? !f.remote_lan.trim() : !f.code.trim())} onClick={save}>{create ? 'Create the link' : 'Join'}</Button></>}>
+        footer={<><Button onClick={() => setGoal('')}>Back</Button><Button kind="primary" disabled={busy || clash || (create ? !f.remote_lan.trim() : !f.code.trim())} onClick={save}>{create ? 'Create the link' : 'Join'}</Button></>}>
         <div className="stack">
           <Field label="This is the" hint="Start on one site and finish on the other.">
             <Segmented value={f.siteMode} onChange={set('siteMode')} options={[{ value: 'create', label: 'First site' }, { value: 'join', label: 'Second site: I have a code' }]} />
@@ -235,6 +331,7 @@ function AddVPN({ endpoint, onClose, onDone }) {
               <Field label="Network at the other site" hint="The address range used there, like 192.168.50.0/24. It must be different from the ranges used here.">
                 <Input value={f.remote_lan} onChange={set('remote_lan')} placeholder="192.168.50.0/24" />
               </Field>
+              <RangeNote res={siteRange} />
               <Field label="Address the other site connects to" hint="Your public IP address or a name like home.example.com.">
                 <Input value={f.endpoint} onChange={set('endpoint')} placeholder="home.example.com" />
               </Field>
@@ -245,6 +342,7 @@ function AddVPN({ endpoint, onClose, onDone }) {
               <textarea className="in mono" rows={6} value={f.code} onChange={(e) => set('code')(e.target.value)} spellCheck={false} placeholder="NOPEWARDEN-SITE-1:…" />
             </Field>
           )}
+          {!create && <RangeNote res={siteRange} />}
         </div>
       </Modal>
     );
@@ -253,12 +351,13 @@ function AddVPN({ endpoint, onClose, onDone }) {
   if (goal === 'other') {
     return (
       <Modal title="Join a router from another maker" onClose={onClose}
-        footer={<><Button onClick={() => setGoal('')}>Back</Button><Button kind="primary" disabled={busy || !f.other_key.trim() || !f.other_lans.trim()} onClick={save}>Create the link</Button></>}>
+        footer={<><Button onClick={() => setGoal('')}>Back</Button><Button kind="primary" disabled={busy || clash || !f.other_key.trim() || !f.other_lans.trim()} onClick={save}>Create the link</Button></>}>
         <div className="stack">
           <p className="sec small">Create a WireGuard tunnel on the other router first, and copy its public key and networks here. NopeWarden then shows what to enter on that router.</p>
           <Field label="Name"><Input value={f.label} onChange={set('label')} placeholder="Office" /></Field>
           <Field label="Their public key" hint="44 characters, ending in =."><Input value={f.other_key} onChange={set('other_key')} className="mono" spellCheck={false} /></Field>
           <Field label="Networks at the other site" hint="Separate several with commas, like 192.168.50.0/24, 192.168.60.0/24."><Input value={f.other_lans} onChange={set('other_lans')} placeholder="192.168.50.0/24" /></Field>
+          <RangeNote res={siteRange} />
           <Field label="Address of the other router" hint="Only if it has a fixed address NopeWarden can connect to, like 203.0.113.9:51820. Leave empty if it will connect to you."><Input value={f.other_ep} onChange={set('other_ep')} placeholder="203.0.113.9:51820" /></Field>
           <Field label="Address the other router connects to" hint="Your public IP address or a name like home.example.com."><Input value={f.endpoint} onChange={set('endpoint')} placeholder="home.example.com" /></Field>
           <details className="more"><summary>More options</summary>
@@ -711,6 +810,7 @@ function Site({ v, reload, setModal }) {
           {p?.state === 'connected' && <Fact label="Traffic">{`↓ ${bytes(p.rx)}  ↑ ${bytes(p.tx)}`}</Fact>}
         </div>
         <div className="actions">
+          <Button kind="primary" onClick={() => setModal({ t: 'sitetest', v })}>Test the link</Button>
           <Button onClick={() => run(() => put(`/api/vpn/${v.kind}/${v.id}`, { enabled: !v.enabled }), v.enabled ? 'Turned off.' : 'Turned on.').then(reload)}>{v.enabled ? 'Turn off' : 'Turn on'}</Button>
           <Button onClick={() => setModal({ t: 'settings', v })}>Rename</Button>
           <Button kind="danger" icon="trash" onClick={() => delayedDelete(`The link ${v.label}`, () => del(`/api/vpn/${v.kind}/${v.id}`), reload, 'The two sites will no longer reach each other.')}>Remove</Button>
@@ -755,6 +855,7 @@ export default function VPN() {
       {modal?.t === 'uses-new' && <UsesNew id={modal.id} kind={modal.kind} onClose={close} onSaved={reload} />}
       {modal?.t === 'uses' && <Uses v={modal.v} onClose={close} onSaved={reload} />}
       {modal?.t === 'settings' && <Settings v={modal.v} onClose={close} onSaved={reload} />}
+      {modal?.t === 'sitetest' && <SiteTest v={modal.v} onClose={close} />}
       {modal?.t === 'size' && <SizeTest v={modal.v} onClose={close} onDone={reload} />}
       {modal?.t === 'device' && <AddDevice v={modal.v} endpoint={data?.endpoint} onClose={close} onSaved={reload} />}
     </Page>

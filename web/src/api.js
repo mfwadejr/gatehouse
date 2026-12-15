@@ -9,6 +9,28 @@ export class ApiError extends Error {
   constructor(message, status, data) { super(message); this.status = status; this.data = data || null; }
 }
 
+// Whether the console can reach NopeWarden right now. A request or the live connection that cannot
+// get through marks it lost; any answer marks it found again. The shell shows a small banner meanwhile.
+let lost = false;
+const lostWatchers = new Set();
+export function setLost(v) {
+  if (v === lost) return;
+  lost = v;
+  lostWatchers.forEach((f) => f());
+}
+export function useLost() {
+  return useSyncExternalStore((cb) => { lostWatchers.add(cb); return () => lostWatchers.delete(cb); }, () => lost);
+}
+
+// A request that gets no answer is given up on, so it can never hold up the next one. Work that is
+// slow by nature (speed tests, updates, backups, uploads, downloads) gets much longer.
+const SLOW = /speedtest|speed-test|update|upgrade|backup|restore|import|export|upload|download|support|diagnos|install|scan|trace|packet|capture|test/i;
+export function timeoutFor(method, path) {
+  const slow = SLOW.test(path.split('?')[0]);
+  if (method === 'GET') return slow ? 120000 : 20000;
+  return slow ? 600000 : 120000;
+}
+
 // Several cards asking for the same thing at the same moment share one request.
 const inflight = new Map();
 export function api(method, path, body) {
@@ -47,12 +69,23 @@ async function apiCall(method, path, body) {
     opts.headers['Content-Type'] = 'application/json';
     opts.body = JSON.stringify(body);
   }
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timedOut = false;
+  const timer = ctl ? setTimeout(() => { timedOut = true; ctl.abort(); }, timeoutFor(method, path)) : null;
+  if (ctl) opts.signal = ctl.signal;
   let res;
-  try { res = await fetch(path, opts); }
-  catch { throw new ApiError('Cannot reach NopeWarden. Check the network cable and try again.', 0); }
   let data = null;
-  const text = await res.text();
-  if (text) { try { data = JSON.parse(text); } catch { data = null; } }
+  try {
+    res = await fetch(path, opts);
+    const text = await res.text();
+    if (text) { try { data = JSON.parse(text); } catch { data = null; } }
+  } catch {
+    setLost(true);
+    throw new ApiError(timedOut ? 'NopeWarden took too long to answer. Try again in a moment.' : 'Cannot reach NopeWarden. Check the network cable and try again.', 0);
+  } finally { if (timer) clearTimeout(timer); }
+  setLost(false);
+  // A session that ended while the console was open is announced once, instead of cards failing quietly.
+  if (res.status === 401 && !/^\/api\/(auth|setup|install)\//.test(path)) window.dispatchEvent(new Event('gh-signedout'));
   if (!res.ok) throw new ApiError((data && data.error) || `Something went wrong (${res.status}).`, res.status, data);
   return data;
 }
@@ -161,6 +194,27 @@ const subs = new Map(); // topic -> Set of handlers
 let source = null;
 let sourceKey = '';
 let rebuildTimer = null;
+let heardAt = Date.now();
+export const STREAM_SILENCE_MS = 60000;
+
+function openStream(topics, key) {
+  heardAt = Date.now();
+  const es = new EventSource(`/api/stream?topics=${encodeURIComponent(key)}`);
+  const heard = () => { heardAt = Date.now(); setLost(false); };
+  es.onopen = heard;
+  es.onerror = () => { if (es === source) setLost(true); };
+  // The server sends a ping every 20 seconds; any message counts as proof the connection is alive.
+  es.addEventListener('ping', heard);
+  topics.forEach((t) => {
+    es.addEventListener(t, (ev) => {
+      heard();
+      let p = null;
+      try { p = JSON.parse(ev.data); } catch { p = null; }
+      [...(subs.get(t) || [])].forEach((fn) => fn(t, p));
+    });
+  });
+  source = es;
+}
 
 function rebuildStream() {
   rebuildTimer = null;
@@ -170,15 +224,33 @@ function rebuildStream() {
   if (source) { source.close(); source = null; }
   sourceKey = key;
   if (!key) return;
-  const es = new EventSource(`/api/stream?topics=${encodeURIComponent(key)}`);
-  topics.forEach((t) => {
-    es.addEventListener(t, (ev) => {
-      let p = null;
-      try { p = JSON.parse(ev.data); } catch { p = null; }
-      [...(subs.get(t) || [])].forEach((fn) => fn(t, p));
-    });
-  });
-  source = es;
+  openStream(topics, key);
+}
+
+// Open the live connection again, as it was. Used when it has gone quiet or the page wakes up.
+export function reopenStream() {
+  if (!sourceKey) return;
+  if (source) { source.close(); source = null; }
+  openStream(sourceKey.split(','), sourceKey);
+}
+
+// A live connection that dies without an error (a sleeping laptop, a frozen tab, a dropped network)
+// is never reported by the browser. If nothing, not even a ping, has arrived for about a minute,
+// open a new one and refresh the page's data. The same happens when the tab is shown again, the
+// network comes back, or the page is restored from the browser's back/forward cache.
+export function checkStream(force = false) {
+  if (!sourceKey || (document.hidden && !force)) return;
+  if (force || Date.now() - heardAt > STREAM_SILENCE_MS) {
+    reopenStream();
+    refreshAll();
+  }
+}
+if (typeof window !== 'undefined') {
+  setInterval(() => checkStream(false), 10000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkStream(Date.now() - heardAt > 25000); });
+  window.addEventListener('online', () => checkStream(true));
+  window.addEventListener('pageshow', (e) => { if (e.persisted) checkStream(true); });
+  window.addEventListener('offline', () => setLost(true));
 }
 
 export function useStream(topics, handler) {

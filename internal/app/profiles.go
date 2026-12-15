@@ -30,7 +30,7 @@ type category struct {
 // unverified in the console until the first download works.
 var categoryCatalog = []category{
 	{"ads", "Ads and trackers", "Advertising, tracking and annoying pop-ups.", "https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt", "abp"},
-	{"malware", "Malware and phishing", "Sites known to spread viruses or steal passwords.", "https://urlhaus.abuse.ch/downloads/hostfile/", "hosts"},
+	{"malware", "Malware and phishing", "Sites known to spread viruses or steal passwords.", "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/Alternate%20versions%20Anti-Malware%20List/AntiMalwareHosts.txt", "hosts"},
 	{"adult", "Adult content", "Pornography.", "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-only/hosts", "hosts"},
 	{"gambling", "Gambling", "Betting and casino sites.", "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/gambling-only/hosts", "hosts"},
 	{"social", "Social media", "Facebook, Instagram, TikTok and the like.", "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/social-only/hosts", "hosts"},

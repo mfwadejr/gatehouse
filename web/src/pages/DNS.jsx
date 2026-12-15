@@ -12,6 +12,7 @@ import { go } from '../App.jsx';
 import { Chart, StackedArea } from '../charts.jsx';
 import { usePeriod } from '../period.js';
 import { PauseMenu } from '../policykit.jsx';
+import BrowseLists from './BrowseLists.jsx';
 import { Button, Card, Empty, Field, Input, Modal, NumberInput, Note, Page, Pill, Segmented, Select, Trend, Tabs, ToggleRow, useAction, useUndoDelete, fmt, Bar, Limited , useDelayedDelete } from '../ui.jsx';
 
 const BLOCK_PAUSES = [{ m: 5, t: '5 minutes' }, { m: 30, t: '30 minutes' }, { m: 60, t: '1 hour' }, { m: -1, t: 'Until I resume' }];
@@ -421,6 +422,7 @@ function Lists() {
   const { data: sum } = useData('/api/dns/summary', { every: 30000 });
   const { data: rules, reload: rr } = useData('/api/dns/rules', { topics: ['dns.lists'] });
   const [add, setAdd] = useState(false);
+  const [browse, setBrowse] = useState(false);
   const [run] = useAction();
   const undoDelete = useUndoDelete();
   const [rule, setRule] = useState({ domain: '', action: 'block', note: '', kind: '' });
@@ -431,7 +433,7 @@ function Lists() {
   const [names, setNames] = useState(null);
   return (
     <>
-      <Card title="Ad, tracker and malware lists" desc="Lists of ad, tracker and malware names. Blocked names get no answer. Blocks for an app, category or site use the App and category lists on the Protection page." actions={<Button small icon="plus" onClick={() => setAdd(true)}>Add list</Button>}>
+      <Card title="Ad, tracker and malware lists" desc="Lists of ad, tracker and malware names. Blocked names get no answer. Blocks for an app, category or site use the App and category lists on the Protection page." actions={<><Button small onClick={() => setBrowse(true)}>Browse lists</Button><Button small icon="plus" onClick={() => setAdd(true)}>Add list</Button></>}>
         {sum?.unique_blocked > 0 && <p className="small muted">Different names blocked across all lists: <b>{fmt.n(sum.unique_blocked)}</b>. A name that is on two lists counts once.</p>}
         <ScheduleEditor id="lists" label="How often to refresh the lists" />
         <div className="list">
@@ -492,6 +494,7 @@ function Lists() {
         )}
       </Card>
       {add && <AddList onClose={() => setAdd(false)} onSaved={reload} />}
+      {browse && <BrowseLists onClose={() => setBrowse(false)} onAdded={reload} />}
       {names && <ListNames l={names} onClose={() => setNames(null)} onAllowed={rr} />}
     </>
   );

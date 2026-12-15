@@ -613,4 +613,10 @@ CREATE TABLE saved_reports(
 -- Where a named block or exception came from: empty when it was made on the Blocks page, "logs" when
 -- it was made from a row in Logs.
 ALTER TABLE block_sets ADD COLUMN source TEXT NOT NULL DEFAULT '';
+`, `
+-- abuse.ch stopped serving the URLhaus host file without a sign-in on 21 Oct 2026. The Malware category
+-- list moves to an open one; the same row is kept so the profiles that use it keep it.
+UPDATE blocklists SET url='https://raw.githubusercontent.com/DandelionSprout/adfilt/master/Alternate%20versions%20Anti-Malware%20List/AntiMalwareHosts.txt',
+  status='', error='', failures=0, retry_at=0, last_ok=0
+  WHERE url='https://urlhaus.abuse.ch/downloads/hostfile/';
 `}

@@ -64,6 +64,8 @@ func (a *App) registerVPNRoutes() {
 	s.HandleAdmin("POST /api/vpn/wireguard/site", a.vpnNewSite)
 	s.HandleAdmin("POST /api/vpn/wireguard/site/join", a.vpnJoinSite)
 	s.HandleAdmin("POST /api/vpn/wireguard/site/other", a.vpnNewOtherSite)
+	s.HandleAdmin("POST /api/vpn/site/check", a.vpnSiteCheck)
+	s.HandleAdmin("POST /api/vpn/site/{id}/test", a.vpnSiteTest)
 	s.HandleAdmin("POST /api/vpn/openvpn/server", a.vpnNewOVPNServer)
 	s.HandleAdmin("POST /api/vpn/openvpn/client", a.vpnNewOVPNClient)
 	s.HandleAdmin("PUT /api/vpn/{kind}/{id}", a.vpnUpdate)

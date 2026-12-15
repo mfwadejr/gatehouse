@@ -54,6 +54,35 @@ export function Icon({ name, size = 18, d }) {
 let pendingJump = '';
 export const setJump = (id) => { pendingJump = id; };
 
+// The one highlight for a place a link or a search result took you to. It stays at full strength
+// until the first mouse move, click, key press or scroll after it has been on screen for 2 seconds,
+// then fades over about a second. It always ends after 10 seconds. A new highlight replaces the old.
+let endHighlight = null;
+export function holdHighlight(el, cls) {
+  if (!el) return;
+  if (endHighlight) endHighlight(true);
+  el.classList.add(cls);
+  const events = ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart', 'scroll'];
+  let armed = false;
+  let done = false;
+  const timers = [];
+  const finish = (now) => {
+    if (done) return;
+    done = true;
+    timers.forEach(clearTimeout);
+    events.forEach((e) => window.removeEventListener(e, onInput, true));
+    if (endHighlight === finish) endHighlight = null;
+    if (now) { el.classList.remove(cls, 'fading'); return; }
+    el.classList.add('fading');
+    setTimeout(() => el.classList.remove(cls, 'fading'), 1100);
+  };
+  const onInput = () => { if (armed) finish(false); };
+  endHighlight = finish;
+  timers.push(setTimeout(() => { armed = true; }, 2000));
+  timers.push(setTimeout(() => finish(false), 10000));
+  events.forEach((e) => window.addEventListener(e, onInput, true));
+}
+
 export function Card({ title, desc, actions, children, className = '', enter = false, jump = '' }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -63,8 +92,7 @@ export function Card({ title, desc, actions, children, className = '', enter = f
     const t = setTimeout(() => {
       if (!el) return;
       el.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      el.classList.add('jumphit');
-      setTimeout(() => el.classList.remove('jumphit'), 2400);
+      holdHighlight(el, 'jumphit');
     }, 300);
     return () => clearTimeout(t);
   }, [jump]);

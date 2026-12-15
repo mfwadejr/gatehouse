@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { get } from './api.js';
-import { Icon } from './ui.jsx';
+import { Icon, holdHighlight } from './ui.jsx';
 
 // Things that always exist. Each row: [label, where it opens, hint, extra words, text to scroll to].
 // "where" is a page, or page/tab (or page/tab/inner tab). The last column is the title of the card
@@ -23,6 +23,7 @@ const ROWS = [
   ['DNS', 'dns/overview', 'Lookups, busiest devices and what was blocked', 'domain resolver queries'],
   ['Busiest devices and most blocked names', 'dns/activity', 'Who asked, what was stopped and the names asked most', 'top clients most asked most blocked what blocked it', 'Most asked'],
   ['Block ads and trackers', 'dns/lists', 'Ad, tracker and malware lists on the DNS page', 'adblock blocklist blocklists ads tracking malware', 'Ad, tracker and malware lists'],
+  ['Browse blocklists', 'dns/lists', 'Lists you can add: malware, phishing, scams, stalkerware and trackers', 'browse catalog firebog phishing stalkerware spam scam malware tracker easyprivacy easylist telemetry add list more lists', 'Ad, tracker and malware lists'],
   ['Why is this blocked?', 'dns/lists', 'Check whether a name is on a blocklist', 'blocked domain lookup allow', 'Why is this blocked?'],
   ['Pause blocking', 'dns/overview', 'Let every name through for a few minutes to see whether blocking is the reason', 'pause disable blocking off unblock temporarily snooze adblock', 'Pause blocking…'],
   ['Block iCloud Private Relay', 'dns/settings', 'Stop Apple devices hiding where they go from your logs and blocks', 'apple icloud private relay mask iphone ios', 'Apps that skip your DNS'],
@@ -179,8 +180,7 @@ function flash(find) {
       let quiet = false;
       try { quiet = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* default */ }
       box.scrollIntoView({ block: 'center', behavior: quiet ? 'auto' : 'smooth' });
-      box.classList.add('srch-hit');
-      setTimeout(() => box.classList.remove('srch-hit'), 2800);
+      holdHighlight(box, 'srch-hit');
     } else if (++tries < 20) setTimeout(look, 150);
   };
   setTimeout(look, 150);

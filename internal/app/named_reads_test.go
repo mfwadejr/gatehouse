@@ -20,6 +20,7 @@ func TestReadPagesAnswerOnAFreshBox(t *testing.T) {
 		"/api/dhcp/utilisation",
 		"/api/diag/connections",
 		"/api/diag/health",
+		"/api/dns/catalog",
 		"/api/dns/lists",
 		"/api/dns/summary",
 		"/api/fw/geo",

@@ -12,7 +12,7 @@ import (
 
 // Spotting an internet connection that cannot be reached from outside: the address NopeWarden
 // gets from the provider is either in the shared carrier range (CGNAT) or an ordinary private
-// address, which means another router (a provider gateway, a UniFi) sits in front.
+// address, which means another router (a provider gateway or another router) sits in front.
 
 var cgnatNet = netip.MustParsePrefix("100.64.0.0/10")
 
@@ -33,6 +33,7 @@ func natClass(a netip.Addr) string {
 type natInput struct {
 	Name, Address, Gateway string
 	Up                     bool
+	UPnP                   bool // UPnP is switched on for this connection
 }
 
 type natForward struct {
@@ -76,11 +77,9 @@ func buildNat(links []natInput, fwds []fw.ForwardRow) []natLink {
 		case "private":
 			n.Blocked = true
 			n.Title = "Another router sits in front of NopeWarden"
-			n.Text = fmt.Sprintf("%s has the private address %s, so it is behind another router (%s), such as a provider gateway or a UniFi. Devices on your networks can use the internet, but connections from outside stop at that router before they reach NopeWarden. Port forwards and UPnP do not work from outside until that router passes the traffic on.", l.Name, l.Address, orWord(l.Gateway, "its address is not known"))
+			n.Text = fmt.Sprintf("%s has the private address %s, so it is behind another router (%s), such as a provider gateway or another router. Devices on your networks can use the internet, but connections from outside stop at that router before they reach NopeWarden. Port forwards and UPnP do not work from outside until that router passes the traffic on.", l.Name, l.Address, orWord(l.Gateway, "its address is not known"))
 			n.Options = []string{
 				"Best: put the other router in bridge mode (or IP passthrough) so NopeWarden gets the public address directly. Your provider's help page will name the setting.",
-				fmt.Sprintf("Or: on the other router, send the ports you need to NopeWarden's address on that network, %s, using the list below.", l.Address),
-				"Or: in the other router, place NopeWarden as its \"DMZ\" or \"exposed host\" device.",
 			}
 			for _, f := range fwds {
 				if !f.Enabled || (f.WAN != "" && f.WAN != l.Name) {
@@ -90,6 +89,15 @@ func buildNat(links []natInput, fwds []fw.ForwardRow) []natLink {
 				n.Forwards = append(n.Forwards, natForward{Name: f.Name, Proto: f.Proto, Port: port, Target: l.Address,
 					Text: fmt.Sprintf("%s: on the other router, open %s %s and send it to %s (the same port).", f.Name, strings.ToUpper(f.Proto), port, l.Address)})
 			}
+			if len(n.Forwards) > 0 {
+				n.Options = append(n.Options, fmt.Sprintf("Or: your port forwards need these opened on the other router, sent to NopeWarden's address on that network, %s (listed below).", l.Address))
+			} else {
+				n.Options = append(n.Options, "You have no port forwards, so nothing needs opening on the other router right now.")
+			}
+			if l.UPnP && len(n.Forwards) == 0 {
+				n.Options = append(n.Options, "UPnP asks for ports as devices need them, so they cannot be listed in advance. Bridge mode is the only way UPnP works from outside.")
+			}
+			n.Options = append(n.Options, "Or: in the other router, place NopeWarden as its \"DMZ\" or \"exposed host\" device.")
 		case "public":
 			n.Title = "Reachable from the internet"
 			n.Text = fmt.Sprintf("%s has the public address %s, so port forwards and remote access can work.", l.Name, l.Address)
@@ -106,13 +114,13 @@ func (a *App) natReport() []natLink {
 	in := []natInput{}
 	if a.Net != nil {
 		st, _ := a.Net.WanStatus()
-		rows, err := a.Config.Query(`SELECT name,iface,type,vlan_id FROM wan_links WHERE enabled=1 ORDER BY priority,id`)
+		rows, err := a.Config.Query(`SELECT name,iface,type,vlan_id,upnp FROM wan_links WHERE enabled=1 ORDER BY priority,id`)
 		if err == nil {
 			for rows.Next() {
 				var name, iface, typ string
-				var vlan int
-				rows.Scan(&name, &iface, &typ, &vlan)
-				l := natInput{Name: name}
+				var vlan, upnp int
+				rows.Scan(&name, &iface, &typ, &vlan, &upnp)
+				l := natInput{Name: name, UPnP: upnp != 0}
 				if s, ok := st[name]; ok {
 					l.Up, l.Gateway = s.Up, s.Gateway
 				}

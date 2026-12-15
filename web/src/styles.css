@@ -571,9 +571,9 @@ details.more > .card { margin-top: var(--space-3); }
 .logpre { max-height: 28rem; overflow: auto; background: var(--color-bg-inset); border: var(--border-width-thin) solid var(--color-border-default); border-radius: var(--radius-md, 8px); padding: var(--space-3); white-space: pre-wrap; word-break: break-word; margin: 0; }
 
 /* A card the search just took you to. */
-.srch-hit { outline: var(--border-width-thick) solid var(--color-accent-selected-border); outline-offset: var(--space-1); border-radius: var(--radius-md); animation: srchhit 2.8s ease-out; }
-@keyframes srchhit { 0% { background: var(--color-accent-selected-bg); } 100% { background: transparent; } }
-@media (prefers-reduced-motion: reduce) { .srch-hit { animation: none; } }
+.srch-hit { outline: var(--border-width-thick) solid var(--color-accent-selected-border); outline-offset: var(--space-1); border-radius: var(--radius-md); box-shadow: inset 0 0 0 100vmax var(--color-accent-selected-bg); transition: outline-color 1s ease-out, box-shadow 1s ease-out; }
+.srch-hit.fading { outline-color: transparent; box-shadow: inset 0 0 0 100vmax transparent; }
+@media (prefers-reduced-motion: reduce) { .srch-hit { transition: none; } }
 
 mark { background: color-mix(in srgb, var(--color-status-warning) 35%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
 .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-3); margin: 0; }
@@ -973,7 +973,7 @@ button.tag:hover { color: var(--color-text-primary); border-color: var(--color-b
 .suggestlist li { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); cursor: pointer; color: var(--color-text-primary); }
 .suggestlist li.on { background: var(--color-matrix-limited); }
 
-.jumphit { animation: jumphit 2.4s ease-out; scroll-margin-top: 1rem; }
-@keyframes jumphit { 0% { box-shadow: 0 0 0 3px var(--color-accent-fill); } 100% { box-shadow: 0 0 0 3px transparent; } }
+.jumphit { box-shadow: 0 0 0 3px var(--color-accent-fill); transition: box-shadow 1s ease-out; scroll-margin-top: 1rem; }
+.jumphit.fading { box-shadow: 0 0 0 3px transparent; }
 .livedot.pulse i { animation: ovpulse 1.6s ease-out infinite; }
-@media (prefers-reduced-motion: reduce) { .livedot.pulse i, .jumphit { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .livedot.pulse i { animation: none; } .jumphit { transition: none; } }

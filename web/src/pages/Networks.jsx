@@ -69,7 +69,7 @@ function dhcpText(s) {
 // (a network with no VLAN first). A row opens the same edit dialog as the cards.
 const dhcpMode = (s) => (!s ? 'Not set up' : !s.enabled ? 'Off' : s.mode === 'serve' ? 'Server' : s.mode === 'relay' ? 'Relay' : 'Off');
 
-function NetworksTable({ nets, ifs, ports, util, pn, onOpen }) {
+function NetworksTable({ nets, ifs, ports, util, pn, onOpen, onRemove }) {
   const link = (i) => {
     if (!i.enabled) return 'off';
     const port = i.kind === 'vlan' ? i.parent : i.name;
@@ -85,7 +85,7 @@ function NetworksTable({ nets, ifs, ports, util, pn, onOpen }) {
   return (
     <div className="tablewrap">
       <table className="table nettable">
-        <thead><tr><th aria-label="Link"></th><th>Name</th><th>VLAN</th><th>Address</th><th>DHCP</th><th className="r">Addresses used</th><th className="r">Available</th><th>Ports</th></tr></thead>
+        <thead><tr><th aria-label="Link"></th><th>Name</th><th>VLAN</th><th>Address</th><th>DHCP</th><th className="r">Addresses used</th><th className="r">Available</th><th>Ports</th><th aria-label="Remove"></th></tr></thead>
         <tbody>
           {rows.map((n) => {
             const u = n.scope ? (util || []).find((x) => x.scope_id === n.scope.id) : null;
@@ -101,6 +101,7 @@ function NetworksTable({ nets, ifs, ports, util, pn, onOpen }) {
                 <td className="r">{serving ? `${u.active} of ${u.size}` : '—'}</td>
                 <td className="r">{serving ? Math.max(0, u.size - u.active) : '—'}</td>
                 <td>{portsOf(n)}</td>
+                <td className="r"><Button small kind="danger" icon="trash" onClick={(e) => { e.stopPropagation(); onRemove(n); }}>Remove</Button></td>
               </tr>
             );
           })}
@@ -132,6 +133,12 @@ export default function Networks({ me }) {
   const all = () => { ri(); rs(); rsc(); rfw(); };
   const zoneName = (id) => (zones || []).find((z) => z.id === id)?.name || '';
   const stat = st?.status;
+  const removeNet = async (n) => {
+    if (await confirmRemoval(`/api/net/interfaces/${n.iface.id}/removal`, `Remove ${n.title}? Devices on it will lose their connection.`, { name: n.title })) {
+      setEdit(null);
+      run(() => del(`/api/net/interfaces/${n.iface.id}`)).then(all);
+    }
+  };
 
   const nets = (ifs || []).map((i) => {
     const zn = zoneName(i.zone_id);
@@ -160,7 +167,7 @@ export default function Networks({ me }) {
             </div>
           </Empty>
         ) : view === 'table' ? (
-          <NetworksTable nets={nets} ifs={ifs} ports={ports} util={util} pn={pn} onOpen={(n) => setEdit(n)} />
+          <NetworksTable nets={nets} ifs={ifs} ports={ports} util={util} pn={pn} onOpen={(n) => setEdit(n)} onRemove={removeNet} />
         ) : (
           <div className="list">
             {nets.map((n) => (
@@ -174,7 +181,7 @@ export default function Networks({ me }) {
                   {n.zone && <Button small onClick={() => setTraffic(traffic === n.zone ? '' : n.zone)}>{traffic === n.zone ? 'Hide traffic' : 'Traffic'}</Button>}
                   <Button small onClick={() => setDhcp(n.scope || newScope(n))}>DHCP</Button>
                   <Button small icon="edit" onClick={() => setEdit(n)}>Edit</Button>
-                  <Button small kind="danger" icon="trash" onClick={async () => { if (await confirmRemoval(`/api/net/interfaces/${n.iface.id}/removal`, `Remove ${n.title}? Devices on it will lose their connection.`, { name: n.title })) run(() => del(`/api/net/interfaces/${n.iface.id}`)).then(all); }}>Remove</Button>
+                  <Button small kind="danger" icon="trash" onClick={() => removeNet(n)}>Remove</Button>
                 </div>
               </div>
             ))}
@@ -194,7 +201,7 @@ export default function Networks({ me }) {
       </Card>
 
       {adding && <AddNetwork onClose={() => setAdding(false)} onCreated={(n, later) => { setAdding(false); toast(later ? `${n} saved for later. It waits on the Review page.` : `${n} added. It goes live in a moment.`); all(); }} />}
-      {edit && <NetworkEditor zone={(zones || []).find((z) => z.id === edit.iface.zone_id) || null} iface={edit.iface} scope={edit.scope || null} zones={zones || []} onClose={() => setEdit(null)} onSaved={all} />}
+      {edit && <NetworkEditor zone={(zones || []).find((z) => z.id === edit.iface.zone_id) || null} iface={edit.iface} scope={edit.scope || null} zones={zones || []} onClose={() => setEdit(null)} onSaved={all} onRemove={() => removeNet(edit)} />}
       {dhcp && <ScopeForm initial={dhcp} ifaces={ifs || []} onClose={() => setDhcp(null)} onSaved={all} />}
     </Page>
   );

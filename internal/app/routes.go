@@ -438,6 +438,7 @@ func (a *App) registerRoutes() {
 	a.registerFWObjectRoutes()
 	a.registerCountryRoutes()
 	a.registerNatRoutes()
+	a.registerCatalogRoutes()
 	a.registerDiagRoutes()
 	a.registerRouteRoutes()
 	a.registerNetRoutes()

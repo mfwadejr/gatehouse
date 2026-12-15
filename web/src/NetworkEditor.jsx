@@ -12,7 +12,7 @@ const LEASES = [{ value: '3600', label: '1 hour' }, { value: '7200', label: '2 h
 //   zone  the firewall network (a row from /api/fw/zones), or null when the port has none yet
 //   iface the port, VLAN or bridge (a row from /api/net/interfaces)
 //   scope its DHCP address pool, or null
-export default function NetworkEditor({ zone, iface, scope, zones, onClose, onSaved }) {
+export default function NetworkEditor({ zone, iface, scope, zones, onClose, onSaved, onRemove }) {
   const pn = usePortNames();
   const { data: pr } = useData('/api/fw/presets');
   const presets = pr?.presets || [];
@@ -80,7 +80,7 @@ export default function NetworkEditor({ zone, iface, scope, zones, onClose, onSa
 
   return (
     <Modal title={`Edit ${title}`} onClose={onClose}
-      footer={<><Button onClick={onClose}>Cancel</Button><SaveChoice onSave={save} busy={busy} disabled={bad || needsPort} /></>}>
+      footer={<>{onRemove && <Button kind="danger" icon="trash" style={{ marginRight: 'auto' }} onClick={onRemove}>Remove</Button>}<Button onClick={onClose}>Cancel</Button><SaveChoice onSave={save} busy={busy} disabled={bad || needsPort} /></>}>
       <div className="stack">
         {z && <Field label="Name" hint="Rules, address pools, blocks and graphs follow a new name.">
           <Input value={z.name} onChange={setZk('name')} placeholder="Guests" />

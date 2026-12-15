@@ -559,7 +559,9 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request, c *Ctx) {
 				return
 			}
 		case <-keep.C:
-			if _, err := streamWrite(rc, w, fl, ": keepalive\n\n"); err != nil {
+			// A comment keeps proxies from closing a quiet stream; the ping event is one the page can
+			// see, so it notices a stream that died without an error and opens a new one.
+			if _, err := streamWrite(rc, w, fl, ": keepalive\n\nevent: ping\ndata: {}\n\n"); err != nil {
 				why = "a write failed or timed out"
 				return
 			}

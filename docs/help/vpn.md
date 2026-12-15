@@ -14,7 +14,9 @@ The picture uses made-up devices and numbers. Yours will show your own.
 - **Test addresses** (a card below your provider VPNs) holds the lists used to measure the packet size and to find the address the internet sees. You can add, change, remove and reorder entries, and **Restore defaults** puts the built-in lists back.
 - **Check** beside a device shows, by itself every few seconds, whether its connections and name lookups really leave through the VPN.
 - For a VPN to reach home: **Add a device** gives a file and QR code for a phone or laptop. **Devices connect to** shows the address they use.
-- **Join two sites** makes a code you take to the other site.
+- **Join two sites** makes a code you take to the other site. One link works in both directions, so there is never a second tunnel to make. While you type the other site's network, NopeWarden warns at once if it uses the same range as a network here ("These two sites use the same addresses"), because nothing can be routed between two sites that share a range. Change one of them first.
+- **Join a router from another maker** (UniFi, pfSense, MikroTik and others) shows the values to enter on that router with the names it uses and a **Copy** button on each.
+- A joined site has a **Linked sites** card with **Test the link**. It says in plain steps whether the other site has answered, whether data has passed both ways and whether the routes are set, and what to look at if not. The link keeps itself alive, so after an internet drop on either side it resumes by itself within a minute or two.
 
 ## Common tasks
 1. Send your computer through a provider: **Add a VPN**, drop the provider's file, choose **Individual devices** and pick the computer, **Add and connect**.

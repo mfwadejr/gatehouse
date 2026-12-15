@@ -53,6 +53,9 @@ Under **Servers**, **Resolve directly** turns on NopeWarden's own Unbound resolv
 - **Your own names** keep working (split-horizon): names you define, like nas.lan, are answered locally and never sent out.
 
 ## Changes wait for Review
+## Browse lists
+On **Blocking**, **Browse lists** opens a short catalog of lists worth adding, in groups: **Malware and scams**, **Trackers and spying** and **Ads**. Each entry says what it blocks, how big it is and where it comes from (**Source**), and carries a green **Recommended by Firebog** tag, because the picks follow the green ticks on firebog.net. **Preview** downloads the list and says how many names it would add beyond what you already block, without turning anything on. **Add** installs it with the right format already set. A list you already have shows **Added**. The catalog is built in, so nothing outside is contacted until you press Preview or Add, and **Add list** still takes any web address. Each extra list can block something you want, so add only what you need.
+
 DNS changes (lists, servers, your own names) wait on the **Review changes** page along with firewall and network changes. You apply or discard them together, and **Discard** puts DNS back exactly as it was running.
 
 ## Schedules
