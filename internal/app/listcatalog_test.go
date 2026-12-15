@@ -90,14 +90,18 @@ func TestCatalogAddAndPreview(t *testing.T) {
 	if first := m["lists"].([]any)[0].(map[string]any); first["added"] != true {
 		t.Fatalf("it shows as added: %v", first)
 	}
-	// Names the lists now block are not counted as new the next time.
-	for i := 0; i < 100; i++ {
+	// Names the lists now block are not counted as new the next time. Wait for the download, then
+	// rebuild what is running here, so the test does not depend on how fast the background work is.
+	for i := 0; i < 200; i++ {
 		var st string
 		c.app.Config.QueryRow(`SELECT status FROM blocklists WHERE url=?`, listCatalog[0].URL).Scan(&st)
 		if st == "ok" {
 			break
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+	if err := c.app.Lists.ReloadNow(); err != nil {
+		t.Fatal(err)
 	}
 	_, m, _ = c.call("POST", "/api/dns/catalog/preview", map[string]any{"key": listCatalog[0].Key})
 	if m["new"].(float64) != 0 {

@@ -1,7 +1,7 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
-    version: '0.9.4.98',
+    version: '0.9.4.99',
     title: 'Browse lists, a fix for the freezing console, simpler site links, and tidier screens',
     items: [
       'DNS, Blocking has a new Browse lists button. It opens a short catalog of lists that fill the gaps your starting lists leave: scams and malware, trackers and spying, and a little more for ads. Each says what it blocks, how big it is, where it comes from and carries Firebog\'s green tick. Preview shows how many new names it would add without turning anything on, and Add installs it. Nothing outside is contacted until you press one of them.',
