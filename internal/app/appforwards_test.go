@@ -207,3 +207,30 @@ func TestForwardingAPortTheFirewallUsesWarnsButWorks(t *testing.T) {
 		}
 	}
 }
+
+func TestAppForwardByTypedAddress(t *testing.T) {
+	c, _, _ := siteBox(t, "192.168.1.1/24")
+	put := func(ip string) (int, string) {
+		rc, _, raw := c.call("PUT", "/api/fw/appforwards", map[string]any{"app": "Plex", "ip": ip, "name": "Typed " + ip, "enabled": true})
+		return rc, string(raw)
+	}
+	// An address on one of the networks, for a device that is not in any list, is accepted.
+	if rc, raw := put("192.168.1.20"); rc != 200 {
+		t.Fatalf("%d %s", rc, raw)
+	}
+	_, m, raw := c.call("GET", "/api/fw/appforwards", nil)
+	fs, _ := m["forwards"].([]any)
+	if len(fs) != 1 || fs[0].(map[string]any)["ip"] != "192.168.1.20" {
+		t.Fatalf("%s", raw)
+	}
+	for ip, want := range map[string]string{
+		"10.99.99.5":  "not on any of your networks",
+		"192.168.1.1": "NopeWarden itself",
+		"fe80::1":     "IPv4",
+		"192.168.1.x": "choose the device",
+	} {
+		if rc, body := put(ip); rc == 200 || !strings.Contains(body, want) {
+			t.Fatalf("%s: %d %s", ip, rc, body)
+		}
+	}
+}

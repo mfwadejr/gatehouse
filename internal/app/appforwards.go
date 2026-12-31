@@ -468,6 +468,11 @@ func (a *App) saveAppForwardNotes(in appForwardIn) ([]string, error) {
 	if net.ParseIP(ip) == nil {
 		return nil, errors.New("choose the device this should go to")
 	}
+	if mac == "" {
+		if err := a.checkManualForwardAddr(ip); err != nil {
+			return nil, err
+		}
+	}
 	byName, _, _ := a.fwdWanDevices()
 	devs := []string{}
 	for _, c := range in.Connections {
@@ -728,4 +733,31 @@ func (a *App) registerAppForwardRoutes() {
 		a.refreshVPN()
 		ok(w)
 	})
+}
+
+// checkManualForwardAddr checks an address typed by hand for a forward: it must be an IPv4 address on one of
+// the networks NopeWarden serves, and not NopeWarden's own address there.
+func (a *App) checkManualForwardAddr(ip string) error {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || !addr.Is4() {
+		return errors.New("type an IPv4 address such as 192.168.1.20")
+	}
+	rows, err := a.Config.Query(`SELECT ipv4_cidr FROM interfaces WHERE enabled=1 AND ipv4_cidr<>''`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cidr string
+		rows.Scan(&cidr)
+		p, err := netip.ParsePrefix(strings.TrimSpace(cidr))
+		if err != nil || !p.Contains(addr) {
+			continue
+		}
+		if p.Addr() == addr {
+			return errors.New("that is the address of NopeWarden itself on that network; type the address of the device")
+		}
+		return nil
+	}
+	return errors.New("that address is not on any of your networks, so NopeWarden cannot send traffic to it")
 }

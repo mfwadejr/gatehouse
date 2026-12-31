@@ -74,11 +74,12 @@ Printers, Chromecast, AirPlay and Home Assistant find each other by announcing t
 ## Common tasks
 1. Open a port for a game console: **Open ports**, **Open a port**, choose the app, choose the device, **Save**, **Review and apply**.
 2. Open a port in three taps: **Open ports**, **Open a port**, tap the app, tap the device. NopeWarden tells you which port it used. If that is not the right port, choose **Change port** and enter it yourself. A port that is already in use is never picked for you. NopeWarden asks for a different one.
-3. Stop a network reaching the internet: **Networks**, turn off **Can reach the internet** for it.
-4. Allow one device to reach another network: **Rules**, add a rule, choose the device and the service.
-5. See everything the firewall does: **Rules**, **Rule lines**. The built-in rules, the rules other pages make and your open ports are listed there too. In **Plain cards**, turn on **Show system rules**.
-6. Check that a rule is working: leave **Live** on, then try the thing the rule is for. Its **Matches** count goes up and the row flashes.
-7. Watch for infected devices and break-in attempts: that is on the **Threats** page. Blocking apps and categories is on **Protection**. Threat watching tells you in plain words. Only if you choose **Watch and block** does it also block outside addresses, for a short time, and if it stops, nothing is blocked and your traffic is not touched.
+3. Open a port for a device that is not in the list, such as a server or camera with a fixed address: **Open ports**, **Open a port**, choose the app, type the device's address (for example 192.168.1.20) under the list and press **Use this address**, then **Save**. The address must be on one of your networks, and it cannot be NopeWarden's own address.
+4. Stop a network reaching the internet: **Networks**, turn off **Can reach the internet** for it.
+5. Allow one device to reach another network: **Rules**, add a rule, choose the device and the service.
+6. See everything the firewall does: **Rules**, **Rule lines**. The built-in rules, the rules other pages make and your open ports are listed there too. In **Plain cards**, turn on **Show system rules**.
+7. Check that a rule is working: leave **Live** on, then try the thing the rule is for. Its **Matches** count goes up and the row flashes.
+8. Watch for infected devices and break-in attempts: that is on the **Threats** page. Blocking apps and categories is on **Protection**. Threat watching tells you in plain words. Only if you choose **Watch and block** does it also block outside addresses, for a short time, and if it stops, nothing is blocked and your traffic is not touched.
 
 ## Example
 Open Plex for your media server: **Open a port**, choose Plex, choose the server, optionally limit it to your own country, **Save**, **Review and apply**.

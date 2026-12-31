@@ -57,11 +57,14 @@ export function OpenPortModal({ initial, preset, apps, connections, existing, on
   const { data: ch } = useData('/api/vpn/choices');
   const devices = ch?.devices || [];
   const picked = devices.find((d) => d.mac.toLowerCase() === (f.mac || '').toLowerCase());
-  const devName = picked?.name || f.device_name || preset?.device_name || f.mac;
+  const devName = picked?.name || f.device_name || preset?.device_name || f.mac || f.ip;
   const found = devices.filter((d) => !q || `${d.name} ${d.ip} ${d.mac}`.toLowerCase().includes(q.toLowerCase()));
   const app = apps.find((a) => a.name === f.app);
   const tick = (n, v) => setF((x) => ({ ...x, connections: v ? [...x.connections, n] : x.connections.filter((c) => c !== n) }));
   const tried = React.useRef(false);
+  const [typedIp, setTypedIp] = useState('');
+  const ipOk = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(typedIp.trim()) && typedIp.trim().split('.').every((n) => Number(n) <= 255);
+  const useIp = () => { tried.current = true; setMore(true); setF((x) => ({ ...x, mac: '', ip: typedIp.trim(), device_name: typedIp.trim() })); };
 
   const groupName = () => {
     if (editing) return initial.group;
@@ -134,7 +137,7 @@ export function OpenPortModal({ initial, preset, apps, connections, existing, on
     );
   }
 
-  const ready = f.app && f.mac && (f.connections.length > 0 || connections.length > 0);
+  const ready = f.app && (f.mac || f.ip) && (f.connections.length > 0 || connections.length > 0);
   return (
     <Modal title={editing ? `Edit ${initial.group}` : 'Open a port'} onClose={onClose}
       footer={<><Button onClick={onClose}>Cancel</Button>{(more || editing) && !clash && <Button kind="primary" onClick={() => submit({})} disabled={busy || !ready}>Save</Button>}</>}>
@@ -164,8 +167,8 @@ export function OpenPortModal({ initial, preset, apps, connections, existing, on
           <div className="item"><div><div className="name">{f.app}</div><div className="meta">{app ? `Usual port${app.ports.length > 1 ? 's' : ''}: ${app.ports.join(', ')}` : ''}</div></div>{!editing && <div className="actions"><Button small onClick={() => { tried.current = false; setF({ ...f, app: '' }); }}>Change</Button></div>}</div>
         )}
         {adding && <NewApp onCancel={() => setAdding(false)} onSaved={async (n) => { await reloadApps(); setF((x) => ({ ...x, app: n })); setAdding(false); }} />}
-        {f.app && (picked || f.mac ? (
-          <div className="item"><div><div className="name">{devName}</div><div className="meta mono">{picked?.ip || f.ip || ''}</div></div>{!editing && !preset?.mac && <div className="actions"><Button small onClick={() => { tried.current = false; setF({ ...f, mac: '' }); }}>Change</Button></div>}</div>
+        {f.app && (picked || f.mac || f.ip ? (
+          <div className="item"><div><div className="name">{devName}</div><div className="meta mono">{picked?.ip || f.ip || ''}</div></div>{!editing && !preset?.mac && <div className="actions"><Button small onClick={() => { tried.current = false; setMore(false); setF({ ...f, mac: '', ip: '', device_name: '' }); }}>Change</Button></div>}</div>
         ) : (
           <Field label="Which device?">
             <div className="stack">
@@ -179,12 +182,18 @@ export function OpenPortModal({ initial, preset, apps, connections, existing, on
                 ))}
                 {ch && !found.length && <Empty>No matching devices.</Empty>}
               </div>
+              <Field label="Or type the address of a device that is not listed" hint="For a device with a fixed address, such as a server or camera. It must be on one of your networks.">
+                <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+                  <Input value={typedIp} onChange={setTypedIp} className="in mono" placeholder="192.168.1.20" aria-label="Device address" />
+                  <Button disabled={!ipOk} onClick={useIp}>Use this address</Button>
+                </div>
+              </Field>
             </div>
           </Field>
         ))}
-        {f.app && f.mac && !editing && !more && !clash && <p className="small muted">Opening…</p>}
-        {f.app && f.mac && !more && !editing && <button type="button" className="link small" onClick={() => { setMore(true); tried.current = true; }}>More options</button>}
-        {(more || editing) && f.app && f.mac && (
+        {f.app && f.mac && !f.ip && !editing && !more && !clash && <p className="small muted">Opening…</p>}
+        {f.app && f.mac && !f.ip && !more && !editing && <button type="button" className="link small" onClick={() => { setMore(true); tried.current = true; }}>More options</button>}
+        {(more || editing) && f.app && (f.mac || f.ip) && (
           <div className="stack">
             {connections.length > 1 && (
               <Field label="Through which internet connection?" hint="Shown because you have more than one internet connection.">

@@ -1,6 +1,13 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.100',
+    title: 'Open a port for a device you type in',
+    items: [
+      'Open a port now lets you type the address of a device that is not in the list, such as a server or camera with a fixed address. Under the device list, enter it (for example 192.168.1.20) and press Use this address. NopeWarden checks that the address is on one of your networks and is not its own address, and says so plainly if not.',
+    ],
+  },
+  {
     version: '0.9.4.99',
     title: 'Browse lists, a fix for the freezing console, simpler site links, and tidier screens',
     items: [
