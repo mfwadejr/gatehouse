@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"nopewarden/internal/wanmon"
 )
 
 func seedReportData(t *testing.T, a *App, now time.Time) {
@@ -80,5 +82,69 @@ func TestReportPDFShieldMatchesLogo(t *testing.T) {
 	}
 	if !strings.Contains(string(b), logoShieldPath) {
 		t.Fatal("the shield drawn in reports no longer matches brand/logo.svg")
+	}
+}
+
+func TestEveryConnectionGetsItsOwnOutageList(t *testing.T) {
+	a, fn := newSpeedApp(t)
+	now := time.Now()
+	set := func(up map[string]bool) {
+		fn.mu.Lock()
+		fn.wan = map[string]wanmon.State{}
+		for k, v := range up {
+			fn.wan[k] = wanmon.State{Up: v, Checked: true}
+		}
+		fn.mu.Unlock()
+	}
+	// LTE drops while Fibre stays up, then a second drop on Fibre alone.
+	set(map[string]bool{"Fibre": true, "LTE": false})
+	a.linkOutageTick(now.Add(-50 * time.Minute))
+	set(map[string]bool{"Fibre": true, "LTE": true})
+	a.linkOutageTick(now.Add(-45 * time.Minute))
+	set(map[string]bool{"Fibre": false, "LTE": true})
+	a.linkOutageTick(now.Add(-20 * time.Minute))
+	set(map[string]bool{"Fibre": true, "LTE": true})
+	a.linkOutageTick(now.Add(-10 * time.Minute))
+	a.linkOutageTick(now.Add(-9 * time.Minute)) // nothing changes, nothing is added
+	r, err := a.runReport(reportReq{Subject: "links", From: now.Add(-24 * time.Hour).Unix()}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Outages) != 2 {
+		t.Fatalf("outages: %+v", r.Outages)
+	}
+	by := map[string]int64{}
+	for _, o := range r.Outages {
+		by[o.Link] = o.Secs
+	}
+	if by["LTE"] != 5*60 || by["Fibre"] != 10*60 {
+		t.Fatalf("lengths: %v", by)
+	}
+	// One connection chosen: only its own outages.
+	one, _ := a.runReport(reportReq{Subject: "links", From: now.Add(-24 * time.Hour).Unix(), Filters: map[string]string{"link": "LTE"}}, now)
+	if len(one.Outages) != 1 || one.Outages[0].Link != "LTE" {
+		t.Fatalf("filtered: %+v", one.Outages)
+	}
+	// A drop still going when the report is made is cut at the period end and marked.
+	set(map[string]bool{"Fibre": true, "LTE": false})
+	a.linkOutageTick(now.Add(-2 * time.Minute))
+	open, _ := a.runReport(reportReq{Subject: "links", From: now.Add(-24 * time.Hour).Unix()}, now)
+	if n := len(open.Outages); n != 3 || !open.Outages[1].Open && !open.Outages[2].Open {
+		t.Fatalf("open: %+v", open.Outages)
+	}
+	csv := string(reportCSV(r))
+	if !strings.Contains(csv, "Outages") || !strings.Contains(csv, "LTE") || !strings.Contains(csv, "Fibre") {
+		t.Fatalf("csv: %s", csv)
+	}
+	x := reportXLSX(r, "box")
+	zr, err := zip.NewReader(bytes.NewReader(x), int64(len(x)))
+	if err != nil || len(zr.File) != 7 {
+		t.Fatalf("xlsx %v", err)
+	}
+	if !bytes.HasPrefix(reportPDF(r, "box"), []byte("%PDF-1.4")) {
+		t.Fatal("pdf")
+	}
+	if !strings.Contains(strings.Join(r.Notes, " "), "have been recorded since") {
+		t.Fatalf("notes: %v", r.Notes)
 	}
 }

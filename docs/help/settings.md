@@ -51,6 +51,7 @@ Once the port is proven, you can turn on **Close the console on the LAN while th
 You cannot lock yourself out. NopeWarden refuses to save a limit that does not include the address you are using now. **Test my access** checks that the saved firewall is valid, that a network can manage this device, and that you can. The same range editor is used in **Bridge mode** (Advanced) for the networks on the other router's side that may manage NopeWarden.
 
 ## Alerts and sending data out
+- Under **Tell me when**, a line says whether a way of being told is set up. It names what is missing (for example a topic for ntfy, or the server, from and to addresses for email) and **Go to the switches above** jumps to them. An alert you switch on says **Not sent yet** until ntfy or email is complete.
 - **Send logs elsewhere** copies NopeWarden's events to a syslog server you run, such as a NAS or a log tool. Enter its address and port, switch it on, and watch the card for the last send. It is off by default, and a server that is down never slows the firewall.
 - **Send traffic records (NetFlow / IPFIX)** tells a traffic-analysis tool which devices talked to which, and how much. Only the collector you name receives it. Off by default.
 - **Let a monitoring tool read this device (SNMP)** is read-only. It shows the name, uptime and each port's traffic to a tool such as a graphing server. Off by default. Set a community string before you switch it on.

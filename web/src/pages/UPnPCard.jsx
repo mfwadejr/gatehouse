@@ -67,35 +67,41 @@ export default function UPnPCard() {
           {data.mode === 'devices' ? (
             <>
               <p className="small muted">Only the devices you list can open ports, wherever they are on your networks. Everything else is refused.</p>
-              <div className="list">
-                {data.devices.map((a) => {
-                  const d = known.get(a.mac.toLowerCase());
-                  return (
-                    <div className="item" key={a.mac}>
-                      <div><div className="name">{d?.name || a.note || a.mac}</div><div className="meta mono">{a.mac}{d?.ip ? ` · ${d.ip}` : ''}</div></div>
-                      <div className="actions"><Button small kind="danger" icon="trash" disabled={busy} onClick={() => save({ devices: data.devices.filter((x) => x.mac !== a.mac), on: data.on && data.devices.length > 1 })}>Remove</Button></div>
-                    </div>
-                  );
-                })}
-                {!data.devices.length && <Empty>No devices yet. Add the ones that need it.</Empty>}
+              <div className="allowbox" role="group" aria-label="Allowed devices">
+                <h3 className="allowbox-h">Allowed devices ({data.devices.length})</h3>
+                <div className="list">
+                  {data.devices.map((a) => {
+                    const d = known.get(a.mac.toLowerCase());
+                    return (
+                      <div className="item" key={a.mac}>
+                        <div><div className="name">{d?.name || a.note || a.mac}</div><div className="meta mono">{a.mac}{d?.ip ? ` · ${d.ip}` : ''}</div></div>
+                        <div className="actions"><Button small kind="danger" icon="trash" disabled={busy} onClick={() => save({ devices: data.devices.filter((x) => x.mac !== a.mac), on: data.on && data.devices.length > 1 })}>Remove</Button></div>
+                      </div>
+                    );
+                  })}
+                  {!data.devices.length && <Empty>No devices yet. Only devices you add here can open ports.</Empty>}
+                </div>
+                {adding ? (
+                  <>
+                    <DevicePicker listed={data.devices} onAdd={(d) => save({ devices: [...data.devices, d] })} />
+                    <div><Button small onClick={() => setAdding(false)}>Done adding</Button></div>
+                  </>
+                ) : (
+                  <div><Button icon="plus" onClick={() => setAdding(true)}>Add a device</Button></div>
+                )}
               </div>
-              {adding ? (
-                <>
-                  <DevicePicker listed={data.devices} onAdd={(d) => save({ devices: [...data.devices, d] })} />
-                  <div><Button small onClick={() => setAdding(false)}>Done adding</Button></div>
-                </>
-              ) : (
-                <div><Button icon="plus" onClick={() => setAdding(true)}>Add a device</Button></div>
-              )}
             </>
           ) : (
             <>
               <Note tone="warn">Every device on a ticked network can ask for ports, including ones you have not looked at. A ticked network also covers all of its devices.</Note>
-              {data.networks.length === 0 ? <Empty>No networks yet.</Empty> : data.networks.map((n) => (
-                <label key={n.id} className="small" style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
-                  <input type="checkbox" checked={n.ticked} disabled={busy} onChange={(e) => tickNet(n.id, e.target.checked)} /> {n.name}
-                </label>
-              ))}
+              <div className="allowbox" role="group" aria-label="Allowed networks">
+                <h3 className="allowbox-h">Allowed networks ({data.networks.filter((n) => n.ticked).length})</h3>
+                {data.networks.length === 0 ? <Empty>No networks yet.</Empty> : data.networks.map((n) => (
+                  <label key={n.id} className="small" style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
+                    <input type="checkbox" checked={n.ticked} disabled={busy} onChange={(e) => tickNet(n.id, e.target.checked)} /> {n.name}
+                  </label>
+                ))}
+              </div>
             </>
           )}
           <Field label="2. Which internet connection?" hint="Ports are opened on the ticked connections only.">

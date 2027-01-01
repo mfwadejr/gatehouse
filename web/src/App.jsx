@@ -1,7 +1,7 @@
 import { AttentionProvider, useAttention, levelText } from './attention.jsx';
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, get, post, setCsrf, useData, useLost } from './api.js';
-import { Guard, Icon, Loading, Segmented } from './ui.jsx';
+import { Guard, Icon, Loading, Segmented, helpHref } from './ui.jsx';
 import { Logo } from './logo.jsx';
 import { Enrol, Login, Setup } from './pages/Auth.jsx';
 import FailbackPrompt from './pages/FailbackPrompt.jsx';
@@ -100,7 +100,7 @@ function ProfileMenu({ me, theme, setTheme, version, updateReady, onNotes, onSig
           <span className="small muted" title={role}>{role}</span>
         </span>
         {updateReady && <span className="navdot" role="img" aria-label="An update is ready" title="An update is ready" />}
-        <Icon name="chevup" size={16} />
+        <Icon name="chevdown" size={16} />
       </button>
       {open && (
         <div className="me-menu" role="menu">
@@ -176,9 +176,12 @@ function Shell({ me, onSignOut, reloadMe }) {
             </React.Fragment>
           ))}
         </nav>
-        <ProfileMenu me={me} theme={theme} setTheme={setTheme} version={upd?.current} updateReady={attn.items.some((x) => x.id === 'updates')} onNotes={() => setNotes(true)} onSignOut={onSignOut} initials={initials} />
       </aside>
       <main className="main" id="main">
+        <div className="topbar">
+          <a className="helplink" href={helpHref()} target="_blank" rel="noopener">Help with this page</a>
+          <ProfileMenu me={me} theme={theme} setTheme={setTheme} version={upd?.current} updateReady={attn.items.some((x) => x.id === 'updates')} onNotes={() => setNotes(true)} onSignOut={onSignOut} initials={initials} />
+        </div>
         {ha?.standby && <div className="note warn" role="status" style={{ margin: 'var(--space-3)' }}><div><strong>This is the standby unit.</strong> Settings are read-only here; make changes on the active unit{ha.peer_addr ? ` (${ha.peer_addr})` : ''}. <a href="#/settings">High availability</a></div></div>}
         {lost && <div className="note warn" role="status" style={{ margin: 'var(--space-3)' }}><div>Lost connection to NopeWarden. Reconnecting...</div></div>}
         <FailbackPrompt ha={ha} onChanged={reloadHa} />

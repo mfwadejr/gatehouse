@@ -45,21 +45,31 @@ type reportSeries struct {
 }
 
 type reportResp struct {
-	Subject   string        `json:"subject"`
-	Title     string        `json:"title"`
-	From      int64         `json:"from"`
-	To        int64         `json:"to"`
-	Group     string        `json:"group"`
-	Made      int64         `json:"made"`
-	Filters   []string      `json:"filters"` // the filters used, in words
-	Summary   []reportStat  `json:"summary"`
-	Charts    []reportChart `json:"charts"`
-	Columns   []string      `json:"columns"`
-	Rows      [][]string    `json:"rows"`
-	Truncated bool          `json:"truncated"`
-	Notes     []string      `json:"notes"`
-	Available int64         `json:"available"` // the oldest data this subject has, 0 when there is none
-	Keeps     string        `json:"keeps"`     // which Storage setting limits how far back it goes
+	Subject   string         `json:"subject"`
+	Title     string         `json:"title"`
+	From      int64          `json:"from"`
+	To        int64          `json:"to"`
+	Group     string         `json:"group"`
+	Made      int64          `json:"made"`
+	Filters   []string       `json:"filters"` // the filters used, in words
+	Summary   []reportStat   `json:"summary"`
+	Charts    []reportChart  `json:"charts"`
+	Columns   []string       `json:"columns"`
+	Rows      [][]string     `json:"rows"`
+	Truncated bool           `json:"truncated"`
+	Notes     []string       `json:"notes"`
+	Available int64          `json:"available"` // the oldest data this subject has, 0 when there is none
+	Keeps     string         `json:"keeps"`     // which Storage setting limits how far back it goes
+	Outages   []reportOutage `json:"outages,omitempty"`
+}
+
+// reportOutage is one time one internet connection was down, cut to the period of the report.
+type reportOutage struct {
+	Link  string `json:"link"`
+	Start int64  `json:"start"`
+	End   int64  `json:"end"`
+	Secs  int64  `json:"secs"`
+	Open  bool   `json:"open"` // still down when the report was made
 }
 
 const reportMaxRows = 5000
@@ -403,6 +413,7 @@ func (a *App) reportLinks(req reportReq, out *reportResp) error {
 	if oN > 0 {
 		out.Summary = append(out.Summary, reportStat{"Time with no internet", humanDur(oTot)}, reportStat{"Longest outage", humanDur(oLong)})
 	}
+	a.linkOutages(req, out, want, minDrop, group)
 	var tN int
 	var dn, up float64
 	sq := `SELECT COUNT(*), COALESCE(AVG(down_bps),0), COALESCE(AVG(up_bps),0) FROM speedtests WHERE ts>=? AND ts<? AND error=''`
@@ -424,4 +435,68 @@ func timeAt(ts int64) string {
 		return ""
 	}
 	return time.Unix(ts, 0).In(time.Local).Format("2006-01-02 15:04")
+}
+
+// linkOutages lists every outage of every connection in the period (or of the one chosen), with its
+// exact start and end, and says in the Details table which day each one belongs to.
+func (a *App) linkOutages(req reportReq, out *reportResp, want string, minDrop int64, group string) {
+	q := `SELECT link, start, end FROM link_outages WHERE start<? AND (end>? OR end=0)`
+	args := []any{req.To, req.From}
+	if want != "" {
+		q += ` AND link=?`
+		args = append(args, want)
+	}
+	rows, err := a.Logs.Query(q+` ORDER BY link, start`, args...)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	now := time.Now().Unix()
+	byDay := map[string][]string{}
+	perLink := map[string][2]int64{} // count, seconds
+	for rows.Next() {
+		var l string
+		var s, e int64
+		rows.Scan(&l, &s, &e)
+		open := e == 0
+		if open || e > req.To {
+			e = req.To
+		}
+		if open && e > now {
+			e = now
+		}
+		if s < req.From {
+			s = req.From
+		}
+		d := e - s
+		if d <= 0 || d < minDrop {
+			continue
+		}
+		out.Outages = append(out.Outages, reportOutage{Link: l, Start: s, End: e, Secs: d, Open: open && e >= now-60})
+		c := perLink[l]
+		perLink[l] = [2]int64{c[0] + 1, c[1] + d}
+		k := bucketLabel(bucketStart(s, group), group) + "|" + l
+		byDay[k] = append(byDay[k], time.Unix(s, 0).Format("3:04 PM")+" to "+time.Unix(e, 0).Format("3:04 PM"))
+	}
+	if since, _ := strconv.ParseInt(a.Config.Setting("logs.link_outages_since", ""), 10, 64); since > 0 {
+		out.Notes = append(out.Notes, "Exact start and end times of each outage have been recorded since "+time.Unix(since, 0).Format("Jan 2, 2006")+". A drop before then shows only as time down in the table.")
+	}
+	if len(out.Outages) == 0 {
+		return
+	}
+	out.Columns = append(out.Columns, "Outages")
+	for i, r := range out.Rows {
+		if len(r) >= 2 {
+			r = append(r, strings.Join(byDay[r[0]+"|"+r[1]], "; "))
+			out.Rows[i] = r
+		}
+	}
+	links := make([]string, 0, len(perLink))
+	for l := range perLink {
+		links = append(links, l)
+	}
+	sort.Strings(links)
+	for _, l := range links {
+		out.Summary = append(out.Summary, reportStat{l + ": outages", fint(int(perLink[l][0])) + ", " + humanDur(perLink[l][1]) + " down in all"})
+	}
 }

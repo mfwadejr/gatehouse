@@ -26,11 +26,17 @@ export default function Alerts() {
   };
   const devices = ch?.devices || [];
   const watched = new Set(f.watch.map((m) => m.toLowerCase()));
-  const anyChannel = f.email.enabled || f.ntfy.enabled;
+  const ntfyOk = f.ntfy.enabled && !!f.ntfy.topic.trim();
+  const emailOk = f.email.enabled && !!(f.email.host.trim() && f.email.from.trim() && f.email.to.trim());
+  const ready = ntfyOk || emailOk;
+  const missing = [];
+  if (f.ntfy.enabled && !ntfyOk) missing.push('Push message with ntfy needs a topic');
+  if (f.email.enabled && !emailOk) missing.push('Email needs a mail server, a "Send from" and a "Send to" address');
+  const ways = [ntfyOk && 'ntfy', emailOk && 'email'].filter(Boolean).join(' and ');
   return (
     <Card title="Alerts" desc="Get a message when something needs your attention. Choose where to send it, then which things to tell you about.">
       <div className="stack">
-        <ToggleRow title="Push message with ntfy" desc="Free, no account needed. Install the ntfy app on your phone and subscribe to your topic name. Pick a long random topic, because anyone who knows it can read your alerts." checked={f.ntfy.enabled} onChange={nt('enabled')} />
+        <div id="alert-ways" className="stack"><ToggleRow title="Push message with ntfy" desc="Free, no account needed. Install the ntfy app on your phone and subscribe to your topic name. Pick a long random topic, because anyone who knows it can read your alerts." checked={f.ntfy.enabled} onChange={nt('enabled')} />
         {f.ntfy.enabled && (
           <div className="formgrid">
             <Field label="Topic"><Input value={f.ntfy.topic} onChange={nt('topic')} placeholder="nopewarden-home-7f3k29x" className="in mono" /></Field>
@@ -52,10 +58,15 @@ export default function Alerts() {
             <div style={{ alignSelf: 'end' }}><Button onClick={() => test('email')} disabled={busy}>Send a test</Button></div>
           </div>
         )}
-        {!anyChannel && Object.values(f.on || {}).some(Boolean) && <Note tone="warn">Switch on at least one way to be told above, or no alerts are sent.</Note>}
+        </div>
         <strong>Tell me when</strong>
+        <p className={`small ${ready || !(missing.length || Object.values(f.on || {}).some(Boolean)) ? 'muted' : 'errtext'}`} style={{ margin: 0, minHeight: '2.6em' }} role="status">
+          {ready
+            ? `Alerts go to ${ways}.`
+            : <>{missing.length ? `Not set up yet: ${missing.join('; ')}. ` : 'These choices do nothing until a way of being told is set up. '}<button type="button" className="link" onClick={() => document.getElementById('alert-ways')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Go to the switches above</button></>}
+        </p>
         {data.kinds.map((k) => (
-          <ToggleRow key={k.id} title={k.label} desc={k.desc} checked={!!f.on[k.id]} onChange={(v) => set('on', { ...f.on, [k.id]: v })} />
+          <ToggleRow key={k.id} title={k.label} desc={f.on[k.id] && !ready ? `${k.desc} Not sent yet: no way of being told is set up.` : k.desc} checked={!!f.on[k.id]} onChange={(v) => set('on', { ...f.on, [k.id]: v })} />
         ))}
         {f.on.device_offline && (
           <Field label="Devices to watch" hint="Tick the ones you want to hear about, such as a camera or a server.">

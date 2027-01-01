@@ -491,22 +491,27 @@ function EdgeNumbers() {
         actions={<Segmented value={range} onChange={setRange} options={rangeOptions} />}>
         <div className="stack">
           <div className="dns-cards">
-            <div className="stack gap1">
-              <b className="small">Who is probing you</b>
+            <div className="allowbox" role="group" aria-label="Who is probing you">
+              <h3 className="allowbox-h">Who is probing you</h3>
+              <p className="muted small">The addresses that tried the most. Tries is how many connections each one attempted.</p>
               {!e.probers.length ? <Empty>Nobody, in this period.</Empty> : (
-                <div className="list">
-                  {e.probers.map((p) => (
-                    <div className="item" key={p.addr}>
-                      <div><div className="name mono">{p.addr}{p.country ? ` · ${p.country}` : ''}</div><div className="meta">{p.reason}{p.ports >= 4 && p.top.length ? `. Most tried: ${p.top.join(', ')}` : ''}</div></div>
-                      <div className="actions"><span className="meta">{fmt.n(p.attempts)} {p.attempts === 1 ? 'try' : 'tries'}</span><Button small onClick={() => copy(p.addr)}>Copy address</Button></div>
-                    </div>
-                  ))}
-                </div>
+                <>
+                  <div className="spread small muted"><span>Address and country</span><span>Tries</span></div>
+                  <div className="list">
+                    {e.probers.map((p) => (
+                      <div className="item" key={p.addr}>
+                        <div><div className="name mono">{p.addr}{p.country ? ` · ${p.country}` : ''}</div><div className="meta">{p.reason}{p.ports >= 4 && p.top.length ? `. Most tried: ${p.top.join(', ')}` : ''}</div></div>
+                        <div className="actions"><span className="meta">{fmt.n(p.attempts)} {p.attempts === 1 ? 'try' : 'tries'}</span><Button small onClick={() => copy(p.addr)}>Copy address</Button></div>
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
             </div>
             <div className="stack">
-              <div className="stack gap1">
-                <b className="small">Doors being tried</b>
+              <div className="allowbox" role="group" aria-label="Doors being tried">
+                <h3 className="allowbox-h">Doors being tried</h3>
+                <p className="muted small">The ports they aimed at. Each bar is measured against the busiest door ({fmt.n(maxPort)} attempts when full).</p>
                 {!e.ports.length ? <Empty>None, in this period.</Empty> : e.ports.slice(0, 6).map((p) => (
                   <div key={`${p.proto}${p.port}`} className="stack gap1">
                     <div className="spread small"><span>{p.label}</span><span className="muted">{fmt.n(p.attempts)} from {fmt.n(p.sources)} address{p.sources === 1 ? '' : 'es'}</span></div>
@@ -514,8 +519,9 @@ function EdgeNumbers() {
                   </div>
                 ))}
               </div>
-              <div className="stack gap1">
-                <b className="small">Aimed at</b>
+              <div className="allowbox" role="group" aria-label="Aimed at">
+                <h3 className="allowbox-h">Aimed at</h3>
+                <p className="muted small">Which of your networks the attempts were sent to. A full bar is the busiest one ({fmt.n(maxNet)}).</p>
                 {!e.networks.length ? <Empty>Nothing.</Empty> : e.networks.map((n) => (
                   <div key={n.network} className="stack gap1">
                     <div className="spread small"><span>{n.network}</span><span className="muted">{fmt.n(n.attempts)}</span></div>

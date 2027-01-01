@@ -24,6 +24,8 @@ type Port struct {
 	USB   bool
 	Speed string
 	Addr  string // its IPv4 address, if it has one that is not link-local
+	// Hardware says what the port is, in words: the maker and driver, or USB adapter, or one of several ports on a card.
+	Hardware string
 }
 
 // WiredPorts lists real Ethernet ports, USB adapters included.
@@ -50,10 +52,70 @@ func WiredPorts() []Port {
 			sp = ""
 		}
 		mac, _ := os.ReadFile(base + "/address")
-		out = append(out, Port{Name: n, MAC: strings.TrimSpace(string(mac)), Link: strings.TrimSpace(string(carrier)) == "1", USB: strings.Contains(real, "/usb"), Speed: sp, Addr: portAddr(n)})
+		out = append(out, Port{Name: n, MAC: strings.TrimSpace(string(mac)), Link: strings.TrimSpace(string(carrier)) == "1", USB: strings.Contains(real, "/usb"), Speed: sp, Addr: portAddr(n), Hardware: portHardware(n, real)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	// Ports that sit on the same PCI device (same bus and slot, different function) are one multi-port card.
+	slots := map[string]int{}
+	for _, p := range out {
+		if k := pciSlot(p.Hardware); k != "" {
+			slots[k]++
+		}
+	}
+	for i := range out {
+		if k := pciSlot(out[i].Hardware); k != "" && slots[k] > 1 {
+			out[i].Hardware = strings.Replace(out[i].Hardware, "port", fmt.Sprintf("one of %d ports on a card", slots[k]), 1)
+		}
+	}
 	return out
+}
+
+var pciVendors = map[string]string{"0x8086": "Intel", "0x10ec": "Realtek", "0x14e4": "Broadcom", "0x15b3": "Mellanox", "0x1969": "Qualcomm Atheros", "0x1186": "D-Link", "0x1106": "VIA", "0x1b21": "ASMedia", "0x1d6a": "Aquantia", "0x177d": "Marvell"}
+
+// portHardware describes a port from what the kernel knows: the maker (from the PCI vendor), the driver and
+// where it sits. It says "port" where it cannot tell more, and never claims a port is built in.
+func portHardware(name, real string) string {
+	base := "/sys/class/net/" + name + "/device"
+	drv := ""
+	if l, err := os.Readlink(base + "/driver"); err == nil {
+		drv = filepath.Base(l)
+	}
+	if strings.Contains(real, "/usb") {
+		if drv != "" {
+			return "USB adapter, driver " + drv
+		}
+		return "USB adapter"
+	}
+	v, _ := os.ReadFile(base + "/vendor")
+	maker := pciVendors[strings.TrimSpace(string(v))]
+	slot := ""
+	if l, err := os.Readlink(base); err == nil {
+		slot = filepath.Base(l) // like 0000:03:00.0
+	}
+	out := "port"
+	if maker != "" {
+		out = maker + " port"
+	}
+	if drv != "" {
+		out += ", driver " + drv
+	}
+	if slot != "" {
+		out += " [" + slot + "]"
+	}
+	return out
+}
+
+// pciSlot is the bus and slot of a description made by portHardware, without the function.
+func pciSlot(h string) string {
+	i := strings.LastIndex(h, "[")
+	if i < 0 || !strings.HasSuffix(h, "]") {
+		return ""
+	}
+	a := strings.TrimSuffix(h[i+1:], "]")
+	if j := strings.LastIndex(a, "."); j > 0 {
+		return a[:j]
+	}
+	return ""
 }
 
 // linkTried remembers when a port was last asked to come up, so a port with nothing plugged

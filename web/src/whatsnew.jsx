@@ -8,6 +8,26 @@ const remember = (v) => { try { localStorage.setItem(KEY, v); } catch { /* fine 
 
 export const latestRelease = () => RELEASES[0];
 
+// A release lists its points either flat (older releases: items) or sorted (newer: added, changed, fixed).
+const SORTED = [['added', 'Added'], ['changed', 'Changed'], ['fixed', 'Fixed']];
+export const itemsOf = (r) => r.items || SORTED.flatMap(([k]) => r[k] || []);
+
+// The points of one release: the date when it has one, then only the headings that have points.
+function Points({ r, className }) {
+  if (r.items) return <ul className={className}>{r.items.map((t) => <li key={t}>{t}</li>)}</ul>;
+  return (
+    <div className={className === 'notes relbody' ? 'relbody' : undefined}>
+      {r.date && <p className="small muted" style={{ margin: 0 }}>Released {r.date}</p>}
+      {SORTED.filter(([k]) => (r[k] || []).length > 0).map(([k, label]) => (
+        <div key={k}>
+          <h4 className="relkind">{label}</h4>
+          <ul className="notes">{r[k].map((t) => <li key={t}>{t}</li>)}</ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // A release's notes, kept for the list below.
 function Notes({ list }) {
   return (
@@ -15,7 +35,7 @@ function Notes({ list }) {
       {list.map((r) => (
         <div key={r.version}>
           <h3 className="ov-h3">{r.version} · {r.title}</h3>
-          <ul className="notes">{r.items.map((t) => <li key={t}>{t}</li>)}</ul>
+          <Points r={r} className="notes" />
         </div>
       ))}
     </div>
@@ -39,7 +59,7 @@ function Release({ r, open, onToggle }) {
         <span className="relchev" style={{ transform: open ? 'none' : 'rotate(-90deg)' }}><Icon d={CHEV} size={16} /></span>
         <strong>{r.version}</strong><span className="muted">{r.title}</span>
       </button>
-      {open && <ul className="notes relbody">{r.items.map((t) => <li key={t}>{t}</li>)}</ul>}
+      {open && <Points r={r} className="notes relbody" />}
     </div>
   );
 }
@@ -61,7 +81,7 @@ export function ReleaseList({ list }) {
     if (!g) { g = { line, items: [] }; byLine.push(g); }
     g.items.push(r);
   });
-  const hits = words.length ? list.filter((r) => words.every((w) => `${r.version} ${r.title} ${r.items.join(' ')}`.toLowerCase().includes(w))) : [];
+  const hits = words.length ? list.filter((r) => words.every((w) => `${r.version} ${r.title} ${itemsOf(r).join(' ')}`.toLowerCase().includes(w))) : [];
   const expandAll = () => { setOpen(new Set(list.map((r) => r.version))); setGroups(new Set(byLine.map((g) => g.line))); };
   const collapseAll = () => { setOpen(new Set()); setGroups(new Set()); };
   return (
@@ -110,7 +130,7 @@ export function WhatsNewCard({ current }) {
   if (!r || gone || seen() === r.version) return null;
   return (
     <Card title={`What's new in ${r.version}`} desc={r.title}>
-      <ul className="notes">{r.items.slice(0, 4).map((t) => <li key={t}>{t}</li>)}</ul>
+      <ul className="notes">{itemsOf(r).slice(0, 4).map((t) => <li key={t}>{t}</li>)}</ul>
       <div className="inline">
         <Button kind="primary" small onClick={() => { remember(r.version); setGone(true); }}>Got it</Button>
         <button type="button" className="linkbtn small" onClick={() => setAll(true)}>All release notes</button>

@@ -1,6 +1,30 @@
 // Plain-language release notes, newest first. Add an entry for every release.
 export const RELEASES = [
   {
+    version: '0.9.4.102',
+    date: '2026-12-31',
+    title: 'Outages for every connection, graphs you can read, and a clearer installer',
+    added: [
+      'Logs, Reports, Internet links now lists every outage of every connection, each with the day, the time it went down, the time it came back and how long it lasted, grouped by connection. It works for one connection or many. Outages are shaded on that connection\'s graphs, and the CSV, Excel and PDF exports carry the same list (Excel has a sheet of its own). Exact times are recorded from this version on; earlier drops still show as time down in the table, and the report says so.',
+      'Report graphs show a reading when you point at them: the date and time, each line\'s value with its unit, and any outage at that moment.',
+      'The installer shows one screen for both network ports, with each port\'s maker and driver where it can tell, a note when several ports sit on one card, and nothing chosen for you. The same port cannot be both the internet and your own network.',
+      'The web installer now asks for the two ports and for NopeWarden\'s address too, and shows them in the summary before it erases anything.',
+      'An installer started from the legacy (BIOS) entry of the boot menu stops before it erases anything. It says to restart from the UEFI: entry, mentions Secure Boot, and lets you carry on anyway on purpose.',
+      'Release notes are now split into Added, Changed and Fixed, and show the date of the release.',
+    ],
+    changed: [
+      'Your name and menu moved from the bottom of the sidebar to the top right of every page, with Help with this page just to its left. The menu opens downward, and the Help link no longer sits in each page heading.',
+      'Alerts: under Tell me when, a line now says whether ntfy or email is set up to carry the alerts, and what is missing if not. Each switched-on alert says when nothing can be sent yet, and a link jumps to the switches for ntfy and email.',
+      'Firewall, UPnP: the devices allowed to use UPnP sit in their own boxed list with a heading and a count, so it is clear there is a list. The whole-network choice shows its networks the same way.',
+      'Threats, Overview: Who is probing you, Doors being tried and Aimed at are separate boxes, each with a heading and one line saying what it shows, and each bar says what a full bar means.',
+    ],
+    fixed: [
+      'Report graphs line up with their axes: a line no longer starts over the axis or stops short of the right edge, each day\'s point sits in the middle of its day, dates or hours run along the bottom to suit the period (24 hours, 7 days, 30 days, and longer), and a tiny loss figure no longer reads 0.',
+      'Alerts no longer shows a red error box just because an alert was switched on before a way of being told was set up.',
+      'The installer no longer suggests a port for your own network because only one cable is plugged in, and its port list is not redrawn while you are typing an answer.',
+    ],
+  },
+  {
     version: '0.9.4.100',
     title: 'Open a port for a device you type in',
     items: [

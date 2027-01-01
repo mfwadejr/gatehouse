@@ -191,4 +191,13 @@ CREATE TABLE power_outages(
 -- What the engine did with the packet an alert is about (v0.9.4.76): allowed, or blocked when it ran
 -- inline and dropped it.
 ALTER TABLE threat_alerts ADD COLUMN action TEXT NOT NULL DEFAULT '';
+`, `
+-- Each time one internet connection was down, whatever the others were doing (end is 0 while it still is).
+CREATE TABLE link_outages(
+  id INTEGER PRIMARY KEY,
+  link TEXT NOT NULL,
+  start INTEGER NOT NULL,
+  end INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_link_outages_start ON link_outages(start);
 `}

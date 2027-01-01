@@ -35,6 +35,7 @@ export const ICONS = {
   moon: 'M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z',
   menu: 'M4 6h16M4 12h16M4 18h16',
   chevup: 'M6 15l6-6 6 6',
+  chevdown: 'M6 9l6 6 6-6',
   logout: 'M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9',
   logo: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12h6',
 };
@@ -126,6 +127,9 @@ export function HowLink({ page, section, children = 'Why this value?' }) {
   return <a className="link small" href={`/help/how/${page}.html#${section}`} target="_blank" rel="noopener">{children}</a>;
 }
 
+// Where Help with this page points for the page that is open now.
+export const helpHref = () => `/help/${helpPage()}`;
+
 function helpPage() {
   const id = (window.location.hash.replace(/^#\/?/, '').split('?')[0] || 'overview').split('/')[0];
   return HELP_PAGES.includes(id) ? `${id}.html` : '';
@@ -155,7 +159,7 @@ export function Page({ title, sub, actions, children }) {
           <h1>{title}</h1>
           {sub && <p className="sub">{sub}</p>}
         </div>
-        <div className="actions">{actions}{howPage() && <a className="helplink small" href={`/help/how/${howPage()}`} target="_blank" rel="noopener">How it works</a>}<a className="helplink small" href={`/help/${helpPage()}`} target="_blank" rel="noopener">Help with this page</a></div>
+        <div className="actions">{actions}{howPage() && <a className="helplink small" href={`/help/how/${howPage()}`} target="_blank" rel="noopener">How it works</a>}</div>
       </header>
       {stale && (
         <div className="stalenote small" role="status">

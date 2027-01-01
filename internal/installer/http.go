@@ -194,12 +194,13 @@ func Addresses(port string) []string {
 
 // PortInfo is a wired port as the installer's network step shows it.
 type PortInfo struct {
-	Name  string   `json:"name"`
-	MAC   string   `json:"mac"`
-	Link  bool     `json:"link"`
-	USB   bool     `json:"usb"`
-	Speed string   `json:"speed"`
-	Addrs []string `json:"addrs"` // addresses it already has on the network the installer started on
+	Name     string   `json:"name"`
+	MAC      string   `json:"mac"`
+	Link     bool     `json:"link"`
+	USB      bool     `json:"usb"`
+	Speed    string   `json:"speed"`
+	Hardware string   `json:"hardware,omitempty"` // the maker and driver, or USB adapter, or one of several ports on a card
+	Addrs    []string `json:"addrs"`              // addresses it already has on the network the installer started on
 }
 
 // NetworkInfo describes the ports and suggests a local network that does not clash with the
@@ -227,7 +228,7 @@ func NetworkInfo() map[string]any {
 	EnsureLinksUp()
 	var ports []PortInfo
 	for _, p := range WiredPorts() {
-		ports = append(ports, PortInfo{Name: p.Name, MAC: macs[p.Name], Link: p.Link, USB: p.USB, Speed: p.Speed, Addrs: byName[p.Name]})
+		ports = append(ports, PortInfo{Name: p.Name, MAC: macs[p.Name], Link: p.Link, USB: p.USB, Speed: p.Speed, Hardware: p.Hardware, Addrs: byName[p.Name]})
 	}
 	if ports == nil {
 		ports = []PortInfo{}

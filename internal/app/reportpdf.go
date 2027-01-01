@@ -392,6 +392,14 @@ func reportPDF(r *reportResp, box string) []byte {
 			d.text(pdfMargin+210, d.y, 9, true, ink, pdfFit(s.Value, pdfBodyWidth-210, 9, true))
 		}
 	}
+	if len(r.Outages) > 0 {
+		d.y -= 8
+		d.need(40)
+		d.y -= 12
+		d.text(pdfMargin, d.y, 11, true, ink, "Outages")
+		d.y -= 4
+		d.table(outageColumns, outageRows(r))
+	}
 	for _, c := range r.Charts {
 		if len(c.Series) == 0 && len(c.Bars) == 0 {
 			continue

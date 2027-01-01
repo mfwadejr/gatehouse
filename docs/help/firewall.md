@@ -51,7 +51,7 @@ Each has a plain reason and a count of the packets it has handled. They cannot b
 ## Letting devices open ports (UPnP)
 **Let devices open ports by themselves (UPnP)** lets a game console or media app ask for a port instead of you opening it by hand. It opens that port for that device only. It is off until you switch it on. Turn it off if you want every open port to be your own choice.
 
-The **UPnP** switch is at the top of the card with a line under it that says who it is on for and how many ports are open, or what is still missing. Under it: **1. Who can use it?** (**Specific devices**, with **Add a device** to open the device picker, or **A whole network**) and **2. Which internet connection?**. A safety note under the title says a device can only open ports to itself.
+The **UPnP** switch is at the top of the card with a line under it that says who it is on for and how many ports are open, or what is still missing. Under it: **1. Who can use it?** (**Specific devices**, with **Add a device** to open the device picker, or **A whole network**) and **2. Which internet connection?**. The devices you allow are listed in a box headed **Allowed devices** with a count (**Allowed networks** when you choose a whole network). A box with no devices says only devices you add there can open ports. A safety note under the title says a device can only open ports to itself.
 
 ## Services
 A service is a name for one or more ports, such as "plex" for tcp/32400. Rules pick services by name instead of by number.

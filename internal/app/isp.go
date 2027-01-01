@@ -6,6 +6,7 @@ import (
 	"html"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -436,4 +437,47 @@ func (a *App) usageCheck(w http.ResponseWriter, r *http.Request) (usageConfig, e
 	sort.Ints(lv)
 	in.Levels = lv
 	return in, nil
+}
+
+// linkOutageTick keeps the per-connection outage table: a row opens when a connection that is being
+// checked stops answering and closes when it answers again, whatever the other connections are doing.
+var linkOutageOpen = map[string]int64{} // connection name -> id of its open row
+
+func (a *App) linkOutageTick(now time.Time) {
+	if a.Logs == nil || a.Net == nil {
+		return
+	}
+	st, err := a.Net.WanStatus()
+	if err != nil {
+		return
+	}
+	if len(linkOutageOpen) == 0 {
+		if rows, err := a.Logs.Query(`SELECT id, link FROM link_outages WHERE end=0`); err == nil {
+			for rows.Next() {
+				var id int64
+				var l string
+				rows.Scan(&id, &l)
+				linkOutageOpen[l] = id
+			}
+			rows.Close()
+		}
+	}
+	if a.Config.Setting("logs.link_outages_since", "") == "" {
+		a.Config.SetSetting("logs.link_outages_since", strconv.FormatInt(now.Unix(), 10))
+	}
+	for name, s := range st {
+		if strings.HasPrefix(name, "group:") || !s.Checked {
+			continue
+		}
+		id, open := linkOutageOpen[name]
+		switch {
+		case !s.Up && !open:
+			if res, err := a.Logs.Exec(`INSERT INTO link_outages(link,start) VALUES(?,?)`, name, now.Unix()); err == nil {
+				linkOutageOpen[name], _ = res.LastInsertId()
+			}
+		case s.Up && open:
+			a.Logs.Exec(`UPDATE link_outages SET end=? WHERE id=?`, now.Unix(), id)
+			delete(linkOutageOpen, name)
+		}
+	}
 }

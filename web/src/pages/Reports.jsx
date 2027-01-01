@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { hashQuery, setHashQuery } from '../hashtab.js';
 import { del, post, saveFile, useData } from '../api.js';
 import { go } from '../App.jsx';
+import { niceMax } from '../charts.jsx';
 import { Logo } from '../logo.jsx';
 import { Bar, Button, Card, DateRange, Empty, Field, Input, Limited, Note, Segmented, Select, useAction } from '../ui.jsx';
 
@@ -102,35 +103,132 @@ function useWidth() {
   return [ref, w];
 }
 
-function LineChart({ chart: raw, from, to }) {
+// Round tick values to the digits the axis needs, so a loss axis of 0 to 0.04 reads 0, 0.01, 0.02 and not 0, 0, 0.
+const tickText = (v, hi) => {
+  const d = hi >= 10 ? 0 : hi >= 1 ? 1 : hi >= 0.1 ? 2 : 3;
+  return Number(v.toFixed(d)).toLocaleString(undefined, { maximumFractionDigits: d });
+};
+
+// Dates for the bottom of a graph, chosen to suit how long the period is: hours for a day, days for a week,
+// weeks or months for longer. Returns [{ t, label }] on whole local hours, days or months.
+function axisTicks(from, to, maxTicks) {
+  const span = to - from;
+  const H = 3600, D = 86400;
+  const steps = [H, 2 * H, 3 * H, 6 * H, 12 * H, D, 2 * D, 7 * D, 14 * D, 30 * D, 61 * D, 91 * D, 183 * D];
+  const step = steps.find((x) => span / x <= maxTicks) || steps[steps.length - 1];
+  const out = [];
+  const d = new Date(from * 1000);
+  if (step >= 30 * D) {
+    const months = step >= 183 * D ? 6 : step >= 91 * D ? 3 : step >= 61 * D ? 2 : 1;
+    let m = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+    while (m.getTime() / 1000 <= to) { out.push(m.getTime() / 1000); m = new Date(m.getFullYear(), m.getMonth() + months, 1); }
+  } else if (step >= D) {
+    let t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    const days = Math.round(step / D);
+    while (t.getTime() / 1000 <= to) { out.push(t.getTime() / 1000); t = new Date(t.getFullYear(), t.getMonth(), t.getDate() + days); }
+  } else {
+    const hrs = step / H;
+    let t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1);
+    while (t.getHours() % hrs !== 0) t = new Date(t.getFullYear(), t.getMonth(), t.getDate(), t.getHours() + 1);
+    while (t.getTime() / 1000 <= to) { out.push(t.getTime() / 1000); t = new Date(t.getFullYear(), t.getMonth(), t.getDate(), t.getHours() + hrs); }
+  }
+  const multiYear = span > 300 * D;
+  return out.map((t) => {
+    const dt = new Date(t * 1000);
+    let label;
+    if (step >= 30 * D) label = dt.toLocaleDateString([], multiYear ? { month: 'short', year: 'numeric' } : { month: 'short', day: 'numeric' });
+    else if (step >= D) label = dt.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    else label = dt.getHours() === 0 ? dt.toLocaleDateString([], { month: 'short', day: 'numeric' }) : dt.toLocaleTimeString([], { hour: 'numeric' });
+    return { t, label };
+  });
+}
+
+const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const dayTime = (t) => new Date(t * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+function LineChart({ chart: raw, from, to, outages = [] }) {
   const chart = { ...raw, series: (raw.series || []).map((x) => ({ ...x, pts: x.pts || [] })) };
   const [ref, W] = useWidth();
-  const H = 200, L = 48, B = 24;
+  const [hover, setHover] = useState(null);
+  const H = 220, L = 52, R = 12, B = 30, T = 8;
   const all = chart.series.flatMap((s) => s.pts.map((p) => p[1]));
   if (!all.length) return <Empty>No data in this period.</Empty>;
-  const hi = Math.max(1e-9, ...all), lo = Math.min(0, ...all);
+  const pct = chart.unit === '%' && Math.max(...all) > 1;
+  const hi = pct ? 100 : niceMax(Math.max(1e-9, ...all)); // a round top for the axis
+  const lo = Math.min(0, ...all);
   const span = Math.max(1, to - from);
-  const x = (t) => L + ((t - from) / span) * (W - L - 6);
-  const y = (v) => H - B - ((v - lo) / (hi - lo)) * (H - B - 8);
-  const tick = (v) => (Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 10) / 10);
+  const x = (t) => L + ((Math.min(Math.max(t, from), to) - from) / span) * (W - L - R);
+  const y = (v) => H - B - ((v - lo) / (hi - lo)) * (H - B - T);
+  // A point stands for a whole day (or hour, or week): draw it in the middle of that stretch and inside the period.
+  const step = (() => {
+    const d = chart.series[0].pts.slice(1).map((q, i) => q[0] - chart.series[0].pts[i][0]).sort((m, n) => m - n);
+    return d.length ? d[Math.floor(d.length / 2)] : 0;
+  })();
+  const at = (p) => p[0] + step / 2;
+  const wholeDays = step >= 86400 * 0.9;
+  const names = new Set(chart.series.map((s) => s.name));
+  const bands = outages.filter((o) => names.has(o.link) && o.end > from && o.start < to);
+  const ticks = axisTicks(from, to, Math.max(2, Math.floor((W - L) / 90)));
+  const grid = [0, 1, 2, 3, 4].map((i) => lo + ((hi - lo) * i) / 4);
+  const move = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * W;
+    const t = from + ((px - L) / (W - L - R)) * span;
+    let best = null;
+    chart.series.forEach((s) => s.pts.forEach((p) => { const d = Math.abs(at(p) - t); if (best == null || d < best.d) best = { d, t: at(p), raw: p[0] }; }));
+    setHover(px >= L && px <= W - R && best ? best : null);
+  };
+  const rows = hover ? chart.series.map((s) => ({ s, p: s.pts.find((q) => q[0] === hover.raw) })).filter((q) => q.p) : [];
+  const down = hover ? bands.filter((o) => hover.t >= o.start - step / 2 && hover.t <= o.end + step / 2 && (wholeDays ? new Date(o.start * 1000).toDateString() === new Date(hover.t * 1000).toDateString() : true)) : [];
+  const unit = chart.unit === '%' ? ' %' : chart.unit ? ` ${chart.unit}` : '';
+  const val = (v) => `${Number(v.toFixed(v >= 100 ? 0 : v >= 1 ? 1 : 3)).toLocaleString(undefined, { maximumFractionDigits: 3 })}${unit}`;
   return (
-    <figure className="report-chart" ref={ref}>
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={chart.title}>
-        {[0, 1, 2, 3, 4].map((i) => {
-          const v = lo + ((hi - lo) * i) / 4;
-          return <g key={i}><line x1={L} x2={W - 6} y1={y(v)} y2={y(v)} className="rc-grid" /><text x={L - 6} y={y(v) + 3} textAnchor="end" className="rc-tick">{tick(v)}</text></g>;
-        })}
-        {chart.series.map((s, i) => (s.pts.length === 1
-          ? <circle key={s.name} cx={x(s.pts[0][0])} cy={y(s.pts[0][1])} r="3" className={LINE[i % 6]} />
-          : <polyline key={s.name} className={`rc-line ${LINE[i % 6]}`} points={s.pts.map((p) => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ')} />))}
-        <text x={L} y={H - 7} className="rc-tick">{dayOnly(from)}</text>
-        <text x={W - 6} y={H - 7} textAnchor="end" className="rc-tick">{dayOnly(to)}</text>
+    <figure className="report-chart" ref={ref} style={{ position: 'relative' }}>
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${chart.title}, ${dayOnly(from)} to ${dayOnly(to)}`} onMouseMove={move} onMouseLeave={() => setHover(null)}>
+        <defs><clipPath id={`rcclip-${chart.id}`}><rect x={L} y={T} width={Math.max(1, W - L - R)} height={H - B - T} /></clipPath></defs>
+        {grid.map((v, i) => <g key={i}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="rc-grid" /><text x={L - 6} y={y(v) + 3} textAnchor="end" className="rc-tick">{tickText(v, hi)}</text></g>)}
+        {ticks.map((k) => <g key={k.t}><line x1={x(k.t)} x2={x(k.t)} y1={H - B} y2={H - B + 4} className="rc-grid" /><text x={x(k.t)} y={H - 8} textAnchor="middle" className="rc-tick">{k.label}</text></g>)}
+        <g clipPath={`url(#rcclip-${chart.id})`}>
+          {bands.map((o, i) => <rect key={i} x={x(o.start)} y={T} width={Math.max(2, x(o.end) - x(o.start))} height={H - B - T} className="rc-out"><title>{`${o.link} was down ${dayTime(o.start)} to ${clock(o.end)}`}</title></rect>)}
+          {chart.series.map((s, i) => (s.pts.length === 1
+            ? <circle key={s.name} cx={x(at(s.pts[0]))} cy={y(s.pts[0][1])} r="3" className={LINE[i % 6]} />
+            : <polyline key={s.name} className={`rc-line ${LINE[i % 6]}`} points={s.pts.map((p) => `${x(at(p)).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ')} />))}
+        </g>
+        {hover && <line x1={x(hover.t)} x2={x(hover.t)} y1={T} y2={H - B} className="rc-cur" />}
+        {hover && rows.map(({ s, p }, i) => <circle key={s.name} cx={x(hover.t)} cy={y(p[1])} r="3.5" className={LINE[chart.series.indexOf(s) % 6]} />)}
       </svg>
+      {hover && rows.length > 0 && (
+        <div className="rc-tip small" style={x(hover.t) > W / 2 ? { right: W - x(hover.t) + 8, top: 4 } : { left: x(hover.t) + 8, top: 4 }} role="status">
+          <div className="muted">{wholeDays ? new Date(hover.raw * 1000).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : dayTime(hover.raw)}</div>
+          {rows.map(({ s, p }) => <div key={s.name}><i className={`rc-sw ${SWATCH[chart.series.indexOf(s) % 6]}`} />{s.name}: <b>{val(p[1])}</b></div>)}
+          {down.map((o, i) => <div key={i} className="errtext">{o.link} down {clock(o.start)} to {clock(o.end)}</div>)}
+        </div>
+      )}
       <figcaption className="rc-legend small">
         {chart.series.map((s, i) => <span key={s.name}><i className={`rc-sw ${SWATCH[i % 6]}`} />{s.name}</span>)}
+        {bands.length > 0 && <span><i className="rc-sw rc-bo" />Outage</span>}
         {chart.unit && <span className="muted">Shown in {chart.unit}</span>}
       </figcaption>
     </figure>
+  );
+}
+
+// Every outage of every connection in the period, a group for each connection, with the exact times.
+function OutageList({ res }) {
+  const list = res.outages || [];
+  const by = {};
+  list.forEach((o) => { (by[o.link] = by[o.link] || []).push(o); });
+  const dur = (sec) => (sec < 90 ? `${sec} s` : sec < 5400 ? `${Math.round(sec / 60)} min` : `${(sec / 3600).toFixed(1)} h`);
+  return (
+    <div>
+      <h3 className="report-h">Outages</h3>
+      {list.length === 0 ? <p className="muted small">No outages recorded in this period.</p> : Object.keys(by).sort().map((l) => (
+        <div key={l} className="outage-group">
+          <strong>{l}</strong> <span className="muted small">{by[l].length} outage{by[l].length === 1 ? '' : 's'}, {dur(by[l].reduce((n, o) => n + o.secs, 0))} down in all</span>
+          <ul className="notes">{by[l].map((o) => <li key={o.start}>{dayTime(o.start)} to {new Date(o.start * 1000).toDateString() === new Date(o.end * 1000).toDateString() ? clock(o.end) : dayTime(o.end)} · {dur(o.secs)}{o.open ? ' · still down' : ''}</li>)}</ul>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -305,8 +403,9 @@ export default function Reports({ me, admin }) {
               {res.summary?.length > 0 && (
                 <div className="tiles">{res.summary.map((s) => <div key={s.label} className="card tile"><span className="lbl">{s.label}</span><div className="line"><span className="val">{s.value}</span></div></div>)}</div>
               )}
+              {res.subject === 'links' && <OutageList res={res} />}
               {res.charts?.map((c) => (
-                <div key={c.id}><h3 className="report-h">{c.title}</h3>{c.bars?.length ? <Bars chart={c} /> : <LineChart chart={c} from={res.from} to={res.to} />}</div>
+                <div key={c.id}><h3 className="report-h">{c.title}</h3>{c.bars?.length ? <Bars chart={c} /> : <LineChart chart={c} from={res.from} to={res.to} outages={res.outages || []} />}</div>
               ))}
               {res.rows?.length > 0 ? (
                 <div className="report-grid" role="table" aria-label={`${res.title} rows`}>

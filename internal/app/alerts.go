@@ -387,6 +387,7 @@ func (a *App) alertLoop(ctx context.Context) {
 			return
 		case <-t.C:
 			a.outageTick(time.Now())
+			a.linkOutageTick(time.Now())
 			a.usageTick(time.Now())
 			a.alertTick(time.Now())
 		}

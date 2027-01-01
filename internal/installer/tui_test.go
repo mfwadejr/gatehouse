@@ -33,7 +33,7 @@ func TestTextInstallHappyPath(t *testing.T) {
 	script := strings.Join([]string{
 		"",             // welcome
 		"1",            // internet port: enp1s0, which has no cable yet (allowed)
-		"",             // management port: the only other one with a cable
+		"2",            // your own network port: typed, never suggested
 		"",             // management address: the suggestion
 		"",             // hand out addresses on it: the default
 		"1",            // disk: the only usable one (must be typed; Enter alone does not choose)
@@ -44,7 +44,7 @@ func TestTextInstallHappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	for _, want := range []string{"115200", "Installation complete", "will be erased", "Remove the USB stick", "administrator account", "enp2s0", "cable connected", "Which port is the internet (WAN)?", "not plugged in yet", "Review and confirm", "192.168.50.1"} {
+	for _, want := range []string{"115200", "Installation complete", "will be erased", "Remove the USB stick", "administrator account", "enp2s0", "cable connected", "Which ports are the internet (WAN) and your own network (LAN)?", "not plugged in yet", "Review and confirm", "192.168.50.1"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q", want)
 		}
@@ -197,7 +197,7 @@ func TestManagementPortIsRememberedOnTheNewSystem(t *testing.T) {
 	env.Ports = func() []Port {
 		return []Port{{Name: "enp1s0", MAC: "aa:bb:cc:00:00:01"}, {Name: "enp2s0", MAC: "aa:bb:cc:00:00:02", Link: true}}
 	}
-	script := strings.Join([]string{"", "1", "", "", "", "1", "/dev/nvme0n1", ""}, "\r") + "\r"
+	script := strings.Join([]string{"", "1", "2", "", "", "1", "/dev/nvme0n1", ""}, "\r") + "\r"
 	if out, err := run(t, script, env); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -227,7 +227,7 @@ func TestDHCPChoiceIsLeftOnTheNewSystem(t *testing.T) {
 		return ProbeResult{Port: p.Name, Offers: []Offer{offerFrom("192.168.88.1", "192.168.88.30/24")}}
 	}
 	// internet port 1, LAN port (the only one with a cable), address, DHCP default (off), disk, confirm.
-	script := strings.Join([]string{"", "1", "", "", "", "1", "/dev/nvme0n1", ""}, "\r") + "\r"
+	script := strings.Join([]string{"", "1", "2", "", "", "1", "/dev/nvme0n1", ""}, "\r") + "\r"
 	out, err := run(t, script, env)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
@@ -683,5 +683,50 @@ func TestPortListNoteForAnAddressWithNothingHeard(t *testing.T) {
 		if !strings.Contains(n, "192.168.103.65") || strings.Contains(n, "no DHCP server answers here") {
 			t.Fatalf("forWAN=%v: %q", forWAN, n)
 		}
+	}
+}
+
+// Nothing is preselected: Enter alone never picks a port, and the same port cannot be both jobs.
+func TestPortsAreNeverPreselectedOrUsedTwice(t *testing.T) {
+	env := &TextEnv{Ports: func() []Port {
+		return []Port{{Name: "enp1s0", Hardware: "Intel port, driver igc [0000:03:00.0]"}, {Name: "enp2s0", Link: true}}
+	}, Refresh: func() {}, Poll: 5 * time.Millisecond, Settle: time.Millisecond}
+	script := strings.Join([]string{"", "1", "", "1", "2"}, "\r") + "\r"
+	var out bytes.Buffer
+	w, l, err := NewTerm(strings.NewReader(script), &out).pickBothPorts(env)
+	if err != nil || w.Name != "enp1s0" || l.Name != "enp2s0" {
+		t.Fatalf("%v %v %v\n%s", w, l, err, out.String())
+	}
+	for _, want := range []string{"Enter one of the numbers above", "already the internet port", "Intel port, driver igc"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+}
+
+// Started from the legacy (BIOS) entry: the installer stops before a disk is touched and says what to do.
+func TestLegacyStartStopsBeforeErasing(t *testing.T) {
+	in, f := newTest(t)
+	in.EFI = func() bool { return false }
+	out, err := run(t, "\r\r", testEnv(in)) // welcome, then Enter looks again; input then ends
+	if err == nil {
+		t.Fatalf("expected the input to end")
+	}
+	for _, want := range []string{"legacy (BIOS) mode", "UEFI:", "Secure Boot", "continue"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(strings.Join(f.snap(), "\n"), "sgdisk") || strings.Contains(out, "Which ports are") {
+		t.Errorf("went on past the warning")
+	}
+}
+
+func TestLegacyStartCanContinueAnyway(t *testing.T) {
+	in, _ := newTest(t)
+	in.EFI = func() bool { return false }
+	out, _ := run(t, strings.Join([]string{"", "continue"}, "\r")+"\r", testEnv(in))
+	if !strings.Contains(out, "Which ports are") {
+		t.Fatalf("did not go on:\n%s", out)
 	}
 }

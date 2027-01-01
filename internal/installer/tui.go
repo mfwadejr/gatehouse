@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -33,6 +34,8 @@ type Term struct {
 	drawn bool   // a screen is already showing, so the next one can be drawn over it
 
 	probes *probeBook // what listening for other DHCP servers found, port by port
+
+	typed atomic.Bool // the person has started typing an answer: the screen must not be redrawn under them
 }
 
 func NewTerm(r io.Reader, w io.Writer) *Term {
@@ -77,7 +80,9 @@ func (t *Term) clear() {
 // keys and other escape sequences are ignored. With echo off each character shows as a star.
 func (t *Term) readLine(echo bool) (string, error) {
 	var line []rune
+	defer t.typed.Store(false)
 	for {
+		t.typed.Store(len(line) > 0)
 		b, err := t.r.ReadByte()
 		if err != nil {
 			return "", errClosed
@@ -260,11 +265,13 @@ func portLine(p Port) string {
 	} else if p.Link {
 		state += ", no address yet"
 	}
-	kind := ""
-	if p.USB {
-		kind = "  (USB adapter)"
+	line := fmt.Sprintf("%s %-10s %s", mark, p.Name, state)
+	if p.Hardware != "" {
+		line += "\n         " + dim + p.Hardware + reset
+	} else if p.USB {
+		line += "  (USB adapter)"
 	}
-	return fmt.Sprintf("%s %-14s %s%s", mark, p.Name, state, kind)
+	return line
 }
 
 func portsSignature(ps []Port) string {
@@ -575,23 +582,18 @@ func textOnce(t *Term, env *TextEnv) error {
 
 	t.probes = newProbeBook()
 
-	// 1. The internet port
-	wan, err := t.pickPort(env, portAsk{step: 1, title: "Which port is the internet (WAN)?",
-		intro: []string{"Choose the port your modem or internet router plugs into.",
-			"It can be unplugged for now. You can change it later."},
-		wan: true})
+	// 0. Started in legacy (BIOS) mode: stop before anything is erased.
+	if err := t.checkBootMode(env); err != nil {
+		return err
+	}
+
+	// 1. The internet port and your own network port, chosen together on one screen
+	wan, mp, err := t.pickBothPorts(env)
 	if err != nil {
 		return err
 	}
 
-	// 2. The management port and its address
-	mp, err := t.pickPort(env, portAsk{step: 2, title: "Which port is your own network (LAN)?",
-		intro: []string{"Plug it into your computer or a switch, not into another router.",
-			"After the restart you finish setup from a computer on it."},
-		exclude: wan.Name})
-	if err != nil {
-		return err
-	}
+	// 2. The address of NopeWarden on your own network
 	mgmtAddr, noDHCP, err := t.askMgmtAddr(env, mp, wan)
 	if err != nil {
 		return err
@@ -796,4 +798,150 @@ func finish(t *Term, env *TextEnv) error {
 	t.show(r)
 	time.Sleep(20 * env.restartWait()) // nothing more to do; do not start over
 	return nil
+}
+
+// checkBootMode stops an installer that was started in legacy (BIOS) mode, before a disk is touched. Booting
+// the stick from its UEFI: entry gives the installed system a boot the firmware will keep using. The person may
+// still carry on, after being told what that means.
+func (t *Term) checkBootMode(env *TextEnv) error {
+	if env.In == nil || env.In.EFI == nil || env.In.EFI() {
+		return nil
+	}
+	for {
+		t.heading("Installer", "This stick was started in legacy (BIOS) mode")
+		t.p("  The boot menu offers the USB stick twice: once as %sUEFI: <name of the stick>%s and once\n", bold, reset)
+		t.p("  under its plain name. This time the plain name (legacy mode) was used.\n\n")
+		t.p("  Restart the machine, open the boot menu, and choose the entry that starts with\n  %sUEFI:%s. If the firmware has Secure Boot on, turn it off first, or the entry may be missing.\n\n", bold, reset)
+		t.p("  To install in legacy mode anyway, type %scontinue%s. Press Enter to look again.\n\n", bold, reset)
+		c, err := t.ask("Answer", "", nil)
+		if err != nil {
+			return err
+		}
+		if strings.EqualFold(strings.TrimSpace(c), "continue") {
+			return nil
+		}
+	}
+}
+
+// pickBothPorts shows every wired port once and asks for the internet port and then for the port of your own
+// network. Nothing is preselected, whatever the cables say, and one port cannot be both. The list follows cables
+// and adapters as they appear, but is never redrawn while an answer is being typed.
+func (t *Term) pickBothPorts(env *TextEnv) (wan, lan Port, err error) {
+	type lineRes struct {
+		s   string
+		err error
+	}
+	lines := make(chan lineRes, 1)
+	reading := false
+	read := func() {
+		if reading {
+			return
+		}
+		reading = true
+		go func() { s, err := t.readLine(true); lines <- lineRes{s, err} }()
+	}
+	env.Refresh()
+	time.Sleep(env.Settle)
+	var ports []Port
+	sig := "\x00"
+	var chosen *Port // the internet port, once picked
+	prompt := func() {
+		if chosen == nil {
+			t.p("  Number of the internet port: ")
+		} else {
+			t.p("  Number of your own network port: ")
+		}
+	}
+	draw := func() {
+		t.banner(env, 1, steps, "Which ports are the internet (WAN) and your own network (LAN)?")
+		if len(ports) < 2 {
+			t.p("  %sNopeWarden needs at least two network ports.%s One carries the internet, one carries\n", amber, reset)
+			t.p("  your own network. This machine has %d.\n\n", len(ports))
+			for i, p := range ports {
+				t.p("    %d) %s\n", i+1, portLine(p))
+			}
+			t.p("\n  Plug in a USB network adapter. This screen updates by itself.\n")
+			return
+		}
+		t.p("  The internet port is where your modem or internet router plugs in. It can be unplugged\n")
+		t.p("  for now. Your own network port goes to your computer or a switch, not to another router.\n\n")
+		for i, p := range ports {
+			t.p("    %d) %s\n", i+1, portLine(p))
+			if note := portNote(t.probes, p, true, ""); note != "" {
+				t.p("%s\n", note)
+			}
+		}
+		t.p("\n  %sNothing is chosen for you. A cable does not decide which port is which.%s\n", dim, reset)
+		if chosen != nil {
+			t.p("\n  Internet port: %s%s%s\n", bold, chosen.Name, reset)
+		}
+		t.p("\n")
+		prompt()
+	}
+	tick := time.NewTicker(env.Poll)
+	defer tick.Stop()
+	for {
+		env.Refresh()
+		all := env.Ports()
+		t.probes.kick(all, env.Probe)
+		if s := portsSignature(all) + t.probes.signature(); s != sig && !t.typed.Load() {
+			sig = s
+			ports = all
+			if chosen != nil { // a port that went away since it was picked means picking again
+				found := false
+				for _, p := range ports {
+					if p.Name == chosen.Name {
+						found = true
+					}
+				}
+				if !found {
+					chosen = nil
+				}
+			}
+			draw()
+		}
+		read()
+		select {
+		case <-tick.C:
+			continue
+		case r := <-lines:
+			reading = false
+			if r.err != nil {
+				return Port{}, Port{}, r.err
+			}
+			if len(ports) < 2 {
+				continue
+			}
+			v, e := strconv.Atoi(strings.TrimSpace(r.s))
+			if e != nil || v < 1 || v > len(ports) {
+				t.p("  %sEnter one of the numbers above.%s\n", red, reset)
+				prompt()
+				continue
+			}
+			p := ports[v-1]
+			if chosen == nil {
+				c := p
+				chosen = &c
+				t.p("  Internet port: %s%s%s\n", bold, p.Name, reset)
+				prompt()
+				continue
+			}
+			if p.Name == chosen.Name {
+				t.p("  %s%s is already the internet port. Choose a different one.%s\n", red, p.Name, reset)
+				prompt()
+				continue
+			}
+			if !p.Link {
+				ok, e := t.yesno("No cable is plugged into "+p.Name+". Use it anyway?", false)
+				if e != nil {
+					return Port{}, Port{}, e
+				}
+				if !ok {
+					sig = "\x00"
+					continue
+				}
+			}
+			return *chosen, p, nil
+		}
+	}
 }
